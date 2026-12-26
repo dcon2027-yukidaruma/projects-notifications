@@ -13,6 +13,8 @@ from pathlib import Path
 import ssl
 import subprocess
 import sys
+import threading
+import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -75,6 +77,8 @@ class Stop:
         self.stopped = True
 
     def wait(self, seconds):
+        if self.world.presence_enabled:
+            self.world.gateway_finished.wait(2)
         if self.index >= len(self.actions):
             self.stopped = True
             return True
@@ -127,6 +131,10 @@ class World:
         self.posts, self.calls = [], []
         self.items, self.documents = {}, {}
         self.fault = None
+        self.presence_enabled = False
+        self.gateway_mode = "ready"
+        self.gateway_connections = 0
+        self.gateway_finished = threading.Event()
         self.reminder = "9000000000000000999"
         self.user = "9000000000000000888"
         self.blocked = "9000000000000000777"
@@ -185,7 +193,7 @@ class World:
                 "max_delay_seconds": 300,
             },
             "mentions": {"enabled": True, "assignment_mode": "inline"},
-            "presence": {"enabled": False},
+            "presence": {"enabled": self.presence_enabled},
             "sheet_sync": {"enabled": True, "key_id": "a" * 40}
             if self.sheets
             else {"enabled": False},
@@ -385,6 +393,11 @@ class World:
                 result = {"id": self.app.APPLICATION}
             elif path == "/users/@me":
                 result = {"id": self.app.APPLICATION, "bot": True}
+            elif path == "/gateway/bot":
+                result = {
+                    "url": "wss://gateway.discord.gg",
+                    "session_start_limit": {"remaining": 100},
+                }
             elif path.startswith("/channels/"):
                 ident = path.split("/")[2]
                 result = {
@@ -526,6 +539,17 @@ class World:
         spec.loader.exec_module(launcher)
         output = io.StringIO()
         with contextlib.ExitStack() as stack:
+            if self.presence_enabled:
+                sys.path.insert(0, str(self.root / "runtime/vendor"))
+                import websocket
+
+                stack.enter_context(
+                    patch.object(
+                        websocket,
+                        "create_connection",
+                        side_effect=lambda *a, **kw: GatewaySocket(self),
+                    )
+                )
             stack.enter_context(patch.object(Path, "home", return_value=self.home))
             stack.enter_context(patch.object(urllib.request, "urlopen", side_effect=self.api))
             stack.enter_context(
@@ -615,3 +639,54 @@ class World:
             return 0
         finally:
             composed.close()
+
+
+class GatewaySocket:
+    """WebSocket boundary only; real GatewayPresence owns session and threads."""
+
+    def __init__(self, world):
+        self.world = world
+        world.gateway_connections += 1
+        self.packets = [(1, json.dumps({"op": 10, "d": {"heartbeat_interval": 1000}}).encode())]
+        self.closed = False
+
+    def getstatus(self):
+        return 101
+
+    def settimeout(self, value):
+        pass
+
+    def send(self, text):
+        packet = json.loads(text)
+        op = packet["op"]
+        if op in (2, 6):
+            if self.world.gateway_mode == "fatal":
+                self.packets.append((8, b"\x0f\xa4"))  # 4004
+                self.world.gateway_finished.set()
+            else:
+                ready = {
+                    "op": 0,
+                    "s": 1,
+                    "t": "READY" if op == 2 else "RESUMED",
+                    "d": {
+                        "user": {"id": self.world.app.APPLICATION, "bot": True},
+                        "application": {"id": self.world.app.APPLICATION},
+                        "session_id": "fake-session",
+                        "resume_gateway_url": "wss://gateway.discord.gg",
+                    },
+                }
+                self.packets.append((1, json.dumps(ready).encode()))
+        elif op == 1:
+            self.packets.append((1, b'{"op":11}'))
+        elif op == 3:
+            self.packets.extend([(1, b'{"op":1}'), (1, b'{"op":11}')])
+            self.world.gateway_finished.set()
+
+    def recv_data(self, **kwargs):
+        if self.packets:
+            return self.packets.pop(0)
+        time.sleep(0.01)
+        raise TimeoutError()
+
+    def close(self, **kwargs):
+        self.closed = True

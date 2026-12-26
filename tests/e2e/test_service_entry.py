@@ -145,3 +145,20 @@ class ServiceEntry(unittest.TestCase):
             reminders[0]["allowed_mentions"],
             {"parse": [], "users": [], "roles": [], "replied_user": False},
         )
+
+    def test_gateway_online_session_and_heartbeat_close_with_service(self):
+        # Both categories use the actual process entry point for the thread contract.
+        world = self.world()
+        world.presence_enabled = True
+        self.assertEqual(world.run([lambda w: None]), 0, world.output)
+        self.assertTrue(world.gateway_finished.is_set(), world.output)
+        self.assertIn('"event": "ready"', world.output)
+        self.assertIn('"event": "stopped"', world.output)
+
+    def test_gateway_authentication_failure_is_reported_without_message_spam(self):
+        world = self.world()
+        world.presence_enabled = True
+        world.gateway_mode = "fatal"
+        self.assertEqual(world.run([lambda w: None]), 0, world.output)
+        self.assertIn("gateway_close_4004", world.output)
+        self.assertFalse(world.posts)

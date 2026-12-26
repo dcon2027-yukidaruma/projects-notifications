@@ -169,7 +169,8 @@ class ReleaseLifecycle(unittest.TestCase):
         self.assertEqual((self.world.private / "mention-exclusions.json").read_bytes(), exclusions)
         self.assertEqual(self.pull(), 2, self.output)
         self.assertIn("deployment_paused_after_rollback", self.output)
-        self.assertFalse(self.world.posts)
+        self.assertEqual(len(self.world.posts), 1)
+        self.assertEqual(self.world.posts[0][0], "/channels/" + self.world.reminder + "/messages")
 
     def test_unverified_attestation_never_stops_service(self):
         self.fail_attestation = True
