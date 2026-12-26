@@ -518,6 +518,12 @@ class World:
             import urllib.request
 
             with contextlib.ExitStack() as stack:
+                stack.enter_context(
+                    patch.dict(
+                        self.sheet_sync.Synchronizer.__init__.__kwdefaults__,
+                        {"monotonic": lambda: Clock.value.timestamp()},
+                    )
+                )
                 stack.enter_context(patch.object(Path, "home", return_value=self.home))
                 stack.enter_context(patch.object(urllib.request, "urlopen", side_effect=self.api))
                 stack.enter_context(
@@ -584,6 +590,12 @@ class World:
                 app = importlib.import_module("entrypoint")
                 modules = app.load_modules(source)
                 self.modules(app, initialize=False, config_path=config_path)
+                stack.enter_context(
+                    patch.dict(
+                        self.sheet_sync.Synchronizer.__init__.__kwdefaults__,
+                        {"monotonic": lambda: Clock.value.timestamp()},
+                    )
+                )
                 for module in list(sys.modules.values()):
                     if (
                         getattr(module, "__file__", None)

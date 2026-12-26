@@ -273,3 +273,95 @@ class ServiceEntry(unittest.TestCase):
             ),
             1,
         )
+
+    def test_continuous_week_preserves_coverage_and_delivers_one_weekly_slot(self):
+        world = self.world()
+        # Advance through a full real scheduler week rather than falsifying the
+        # activation watermark or setting a historical slot as freshly observed.
+        actions = [lambda w: None for _ in range(2018)]
+        self.assertEqual(world.run(actions, self.driver), 0, world.output[-4000:])
+        weekly = [
+            p for path, p in world.posts if path == "/channels/" + world.app.CHANNEL + "/messages"
+        ]
+        self.assertEqual(len(weekly), 1, world.output[-4000:])
+        self.assertFalse(any(p.get("content") == "@everyone" for path, p in world.posts))
+
+    def test_field_and_content_kinds_render_without_unverified_mentions(self):
+        world = self.world()
+
+        def modify(w):
+            content = w.items[1]["content"]
+            content.update(
+                title="Task @everyone [review]",
+                state="CLOSED",
+                milestone={"title": "Milestone", "dueOn": "2030-01-10T00:00:00Z"},
+            )
+            content["labels"]["nodes"] = [{"name": "blocked"}]
+            fields = w.items[1]["fieldValues"]["nodes"]
+            fields.extend(
+                [
+                    {
+                        "__typename": "ProjectV2ItemFieldTextValue",
+                        "field": {"id": "FIELD_TEXT", "name": "Notes"},
+                        "text": "@everyone test",
+                    },
+                    {
+                        "__typename": "ProjectV2ItemFieldNumberValue",
+                        "field": {"id": "FIELD_NUMBER", "name": "Estimate"},
+                        "number": 3,
+                    },
+                    {
+                        "__typename": "ProjectV2ItemFieldIterationValue",
+                        "field": {"id": "FIELD_ITERATION", "name": "Iteration"},
+                        "title": "Sprint",
+                        "iterationId": "ITERATION_A",
+                        "startDate": "2030-01-01",
+                        "duration": 7,
+                    },
+                ]
+            )
+            w.add(2, False)
+            w.items[2]["content"]["__typename"] = "PullRequest"
+            w.items[2]["content"]["url"] = w.items[2]["content"]["url"].replace(
+                "/issues/", "/pull/"
+            )
+            w.add(3, False)
+            w.items[3]["content"] = {
+                "__typename": "DraftIssue",
+                "id": "DRAFT_3",
+                "title": "Draft",
+                "assignees": {"nodes": [], "pageInfo": {"hasNextPage": False}},
+            }
+
+        def archive(w):
+            w.items[2]["isArchived"] = True
+            w.items.pop(3)
+
+        self.assertEqual(world.run([modify, archive], self.driver), 0, world.output)
+        self.assertTrue(world.posts, world.output)
+        self.assertTrue(all(p["allowed_mentions"]["parse"] == [] for path, p in world.posts))
+
+    def test_completed_changed_and_invalid_deadlines_do_not_send(self):
+        for status in ("complete", "archived", "missing", "invalid", "changed"):
+            with self.subTest(status=status):
+                world = self.world()
+
+                def change(w):
+                    if status == "complete":
+                        w.items[1]["content"]["state"] = "CLOSED"
+                    elif status == "archived":
+                        w.items[1]["isArchived"] = True
+                    elif status == "missing":
+                        w.items[1]["fieldValues"]["nodes"].pop(1)
+                    else:
+                        w.items[1]["fieldValues"]["nodes"][1]["date"] = (
+                            "invalid" if status == "invalid" else "2030-02-04"
+                        )
+
+                self.assertEqual(world.run([change, lambda w: None], self.driver), 0, world.output)
+                self.assertFalse(
+                    any(
+                        path == "/channels/" + world.reminder + "/messages"
+                        for path, p in world.posts
+                    )
+                )
