@@ -26,10 +26,10 @@ def utc_now():
 
 QUERY = '''query($cursor:String){organization(login:"example-org"){
  projectV2(number:3){id number title url items(first:100,after:$cursor){totalCount
- pageInfo{hasNextPage endCursor} nodes{id fullDatabaseId isArchived type
- content{__typename ... on Issue{id number repository{nameWithOwner} title url state assignees(first:100){nodes{login} pageInfo{hasNextPage}}
+ pageInfo{hasNextPage endCursor} nodes{id createdAt fullDatabaseId isArchived type
+ content{__typename ... on Issue{id createdAt number repository{nameWithOwner} title url state assignees(first:100){nodes{login} pageInfo{hasNextPage}}
  labels(first:100){nodes{name} pageInfo{hasNextPage}} milestone{title dueOn}}
- ... on PullRequest{id number repository{nameWithOwner} title url state assignees(first:100){nodes{login} pageInfo{hasNextPage}}
+ ... on PullRequest{id createdAt number repository{nameWithOwner} title url state assignees(first:100){nodes{login} pageInfo{hasNextPage}}
  labels(first:100){nodes{name} pageInfo{hasNextPage}} milestone{title dueOn}}
  ... on DraftIssue{id title assignees(first:100){nodes{login} pageInfo{hasNextPage}}}}
  fieldValues(first:100){pageInfo{hasNextPage} nodes{__typename
@@ -37,6 +37,8 @@ QUERY = '''query($cursor:String){organization(login:"example-org"){
  ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{id name}}}
  ... on ProjectV2ItemFieldDateValue{date field{... on ProjectV2FieldCommon{id name}}}
  ... on ProjectV2ItemFieldSingleSelectValue{name optionId field{... on ProjectV2FieldCommon{id name}}}
+ ... on ProjectV2ItemIssueFieldValue{field{... on ProjectV2FieldCommon{id name}}
+ issueFieldValue{__typename ... on IssueFieldSingleSelectValue{id name optionId value field{... on IssueFieldSingleSelect{id name}}}}}
  ... on ProjectV2ItemFieldIterationValue{title iterationId startDate duration field{... on ProjectV2FieldCommon{id name}}}
  }}}}}}}'''
 
@@ -90,7 +92,7 @@ def collect(api=gh_graphql):
                 raise ValueError("Duplicate item across pages")
             fields = {}
             for field in item["fieldValues"]["nodes"]:
-                if "field" in field:
+                if "field" in field and field.get("__typename") != "ProjectV2ItemIssueFieldValue":
                     fields[field["field"]["id"]] = field
             items[item_id] = {
                 "id": item_id, "title": content["title"], "url": content.get("url", PROJECT_URL),
@@ -103,6 +105,13 @@ def collect(api=gh_graphql):
             reference = display_metadata(project, item, content)
             if reference is not None:
                 items[item_id]['_display'] = reference
+            if item.get('createdAt') and content.get('createdAt'):
+                items[item_id].setdefault('_display', {})['urgent_creation'] = {
+                    'content_id': content['id'], 'content_created_at': content['createdAt'],
+                    'project_created_at': item['createdAt'], 'native_fields': {
+                        f['field']['id']: f for f in item['fieldValues']['nodes']
+                        if f.get('__typename') == 'ProjectV2ItemIssueFieldValue' and 'field' in f}}
+
         page = connection["pageInfo"]
         if not page["hasNextPage"]:
             break
@@ -208,6 +217,9 @@ class Journal:
                     self.db.execute('INSERT INTO weekly_event_epochs VALUES(?,?,?)', (event_id, epoch_id, int(boundary)))
                     events.append(event_id)
             self.db.execute("INSERT OR REPLACE INTO baseline VALUES(1,?)", (canonical(snapshot),))
+            observer = getattr(self, 'new_event_observer', None)
+            if observer is not None:
+                observer(snapshot, events, now)
             coverage = self.db.execute("SELECT * FROM coverage WHERE id=1").fetchone()
             if coverage is None:
                 self.db.execute("INSERT INTO coverage VALUES(1,?,?,?,?)", (now, now, now, int(row is not None)))

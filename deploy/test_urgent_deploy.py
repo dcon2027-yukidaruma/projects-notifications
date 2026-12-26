@@ -153,6 +153,13 @@ class Tests(unittest.TestCase):
         self.assertNotIn(('stop',d.SERVICE),self.host.calls)
     def test_existing_active_urgent_rejected(self):
         with self.assertRaises(d.Held):d.merge_config({'urgent_alerts':{'enabled':True}},'x')
+    def test_explicit_event_profile_preserves_other_config(self):
+        profile={'enabled':True,'mode':'new_task_event','priority_field_id':'wrapper','urgent_option_id':'urgent','issue_field_id':'field'}
+        merged=d.merge_config(self.config,'new',profile)
+        self.assertEqual(merged['urgent_alerts'],profile);self.assertEqual(merged['sheet_sync'],self.config['sheet_sync'])
+    def test_event_profile_missing_mode_or_native_definition_rejected(self):
+        for profile in ({'enabled':True},{'enabled':True,'mode':'new_task_event','priority_field_id':'wrapper','urgent_option_id':'urgent'}):
+            with self.assertRaises(d.Held):d.merge_config(self.config,'new',profile)
     def test_candidate_tamper_fails(self):
         (self.runtime/'entrypoint.py').write_bytes(b'bad')
         with self.assertRaises(d.Held):self.roll.deploy(self.stage,self.plan,self.operation,1)

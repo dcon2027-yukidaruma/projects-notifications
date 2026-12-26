@@ -1,6 +1,10 @@
 import json
 from datetime import datetime, timezone
 import unittest
+from pathlib import Path
+import sqlite3
+from types import SimpleNamespace
+from unittest.mock import patch
 import entrypoint as app
 import test_entrypoint as fixtures
 
@@ -60,6 +64,53 @@ class UrgentEntryTests(unittest.TestCase):
         self.fixture.config.update(enabled=False,targets_verified=False)
         code,out=self.fixture.invoke(env=fixtures.NoSecrets())
         self.assertEqual(code,0);self.assertFalse(json.loads(out)['urgent_alerts_armed'])
+    def test_actual_main_active_event_pipeline_normal_progress_then_one_general(self):
+        import project_bot as p
+        import worker as core
+        import urgent_alerts as alerts
+        import test_urgent_events as event_fixtures
+        from datetime import timedelta
+        now=event_fixtures.NOW;current=[];posts=[];reports=[]
+        self.fixture.config.update(projects_channel_id=app.PROJECTS_CHANNEL,
+            urgent_alerts={'enabled':True,'mode':'new_task_event','priority_field_id':'native-wrapper',
+                'urgent_option_id':'urgent-option','issue_field_id':'native-field'})
+        meta=event_fixtures.metadata()
+        def request(method,path,payload=None):
+            if method=='POST':
+                posts.append((path,payload));return {'id':str(1000+len(posts)),'channel_id':path.split('/')[2]}
+            if path=='/applications/@me':return {'id':app.APPLICATION}
+            if path=='/users/@me':return {'id':'424242','bot':True}
+            if path.startswith('/channels/'):
+                ident=path.split('/')[2]
+                return {'id':ident,'guild_id':app.GUILD,'type':0,'name':'\u4e00\u822c' if ident==app.CHANNEL else 'progress','permission_overwrites':[]}
+            if path.endswith('/roles'):return [{'id':app.GUILD,'permissions':str(alerts.REQUIRED_PERMISSIONS)}]
+            if '/members/' in path:return {'user':{'id':'424242'},'roles':[]}
+            return {'id':app.GUILD}
+        def build(settings,**kwargs):
+            settings.projects_db.parent.mkdir(parents=True,exist_ok=True)
+            journal=p.Journal(settings.projects_db);connection=sqlite3.connect(settings.weekly_db)
+            def no_weekly(*args):raise ValueError('fake weekly not due')
+            return core.Worker(journal,core.SharedDiscordGateway('fake',kwargs['discord_request']),
+                collector=lambda:event_fixtures.snapshot(*current),weekly_render=no_weekly,
+                weekly_ledger=SimpleNamespace(db=connection,close=connection.close))
+        def run(worker,stop,**kwargs):
+            reports.append(worker.tick(now));current.append(event_fixtures.task())
+            reports.append(worker.tick(now+timedelta(seconds=300)))
+            reports.append(worker.tick(now+timedelta(seconds=330)))
+        reader=SimpleNamespace(request=lambda payload:{'data':{'node':{k:v for k,v in meta.items() if k!='issue_field'},'issue_field':meta['issue_field']}})
+        self.fixture.modules=(core,SimpleNamespace(render=None),SimpleNamespace(Ledger=None))
+        self.fixture.module=core
+        source=Path(p.__file__).resolve().parents[2]
+        with patch.object(core,'build_worker',side_effect=build),patch.object(core,'run',side_effect=run),\
+             patch.object(core,'GitHubReader',return_value=reader),patch.object(Path,'home',return_value=Path(self.fixture.tmp.name)):
+            code,out=self.fixture.invoke('--run','--source-root',str(source),
+                env={'GITHUB_READ_TOKEN':'fake','DISCORD_BOT_TOKEN':'fake'},discord_request=request,
+                urgent_setup=lambda *args,**kwargs:app.configure_urgent(*args,clock=lambda:now,**kwargs))
+        self.assertEqual(code,0,out)
+        self.assertEqual([path for path,payload in posts],['/channels/'+app.PROJECTS_CHANNEL+'/messages','/channels/'+app.CHANNEL+'/messages'])
+        self.assertEqual(posts[0][1]['allowed_mentions']['parse'],[])
+        self.assertEqual(posts[1][1]['content'],'@everyone')
+        self.assertEqual(reports[1]['urgent_alerts']['sent'],1);self.assertEqual(reports[2]['urgent_alerts']['sent'],0)
 
 
 if __name__=='__main__':unittest.main()

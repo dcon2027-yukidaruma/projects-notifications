@@ -79,14 +79,18 @@ def extract(archive,destination,expected):
                 path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
                 private_write(path,z.read(item))
     plan=read_json(destination/'plan.json')
-    require(plan.get('urgent_enabled') is False and plan.get('creation_producer_available') is False,'urgent_must_stay_disabled')
+    require(plan.get('urgent_enabled') is False,'candidate_default_must_be_disabled')
     verify_release(destination/'source-releases'/plan['source_revision'],plan['source_revision'])
     verify_release(destination/'releases'/plan['runtime_revision'],plan['runtime_revision'])
     return plan
 
-def merge_config(current,revision):
+def merge_config(current,revision,activation=None):
     require(current.get('urgent_alerts',{'enabled':False})=={'enabled':False},'existing_urgent_activation_requires_review')
-    result=dict(current,source_revision=revision,urgent_alerts={'enabled':False})
+    if activation is not None:
+        require(set(activation)=={'enabled','mode','priority_field_id','urgent_option_id','issue_field_id'}
+            and activation['enabled'] is True and activation['mode']=='new_task_event'
+            and all(isinstance(activation[k],str) and activation[k] for k in ('priority_field_id','urgent_option_id','issue_field_id')),'invalid_event_activation_profile')
+    result=dict(current,source_revision=revision,urgent_alerts=activation or {'enabled':False})
     return result
 
 def replace_link(path,target):
@@ -157,14 +161,18 @@ class Host:
             '--unit=projects-candidate-verify-'+uuid.uuid4().hex[:12],
             '--property=UMask=0077','--property=EnvironmentFile='+str(envfile),
             '/usr/bin/python3','-B',str(runtime/'entrypoint.py'),'--config',str(config),
-            '--source-root',str(source),'--verify-connection'])
+            '--source-root',str(source),'--verify-connection'],record=Path(config).parent/'verify-connection.txt')
         events=[]
         for line in output.splitlines():
             try:events.append(json.loads(line))
             except ValueError:pass
         require(any(e.get('status')=='connections_verified' and e.get('posts')==0 and
             e.get('urgent_alerts_armed') is False for e in events),'nonposting_connection_check_unverified')
-    def wait_poll(self,since,revision,seconds,urgent_required=True):
+        if read_json(config).get('urgent_alerts',{}).get('enabled') is True:
+            require(any(e.get('status')=='urgent_event_source_verified' and e.get('ready') is True and
+                e.get('mode')=='new_task_event' and e.get('posts')==e.get('ledger_writes')==0 for e in events),
+                'event_source_or_everyone_rights_not_verified')
+    def wait_poll(self,since,revision,seconds,urgent_required=True,enabled=False):
         deadline=time.monotonic()+seconds
         while time.monotonic()<deadline:
             self.ctl('is-active','--quiet',SERVICE)
@@ -174,8 +182,9 @@ class Host:
                 try:event=json.loads(line)
                 except ValueError:continue
                 if event.get('status')=='running' and event.get('source_revision')==revision:started=True
-                if started and event.get('status')=='tick' and event.get('poll')=='ok' and (
-                        not urgent_required or event.get('urgent_alerts',{}).get('status')=='disabled'):
+                urgent=event.get('urgent_alerts',{})
+                acceptable=(urgent.get('status')=='ok' and urgent.get('mode')=='new_task_event') if enabled else urgent.get('status')=='disabled'
+                if started and event.get('status')=='tick' and event.get('poll')=='ok' and (not urgent_required or acceptable):
                     return
             time.sleep(5)
         raise Held('new_revision_successful_poll_not_observed')
@@ -183,6 +192,7 @@ class Host:
 class Rollout:
     def __init__(self,host):
         self.host=host
+        self.activation=None
         self.base=host.home/'.local/share/dcon-projects-runtime'
         self.private=host.home/'.config/dcon-projects'
         self.state=host.home/'.local/state/dcon-projects'
@@ -200,7 +210,7 @@ class Rollout:
             verify_release(path,plan[key]);paths[link]=str(path)
         config=read_json(self.private/'config.json')
         require(config.get('source_revision')==plan['base_source'],'live_config_revision_mismatch')
-        merge_config(config,plan['source_revision'])
+        merge_config(config,plan['source_revision'],self.activation)
         h.ctl('is-active','--quiet',SERVICE)
         return paths,config
     def install(self,stage,plan):
@@ -230,7 +240,7 @@ class Rollout:
         source,runtime=self.install(stage,plan)
         self.tests(stage,source,runtime,operation)
         candidate=operation/'candidate-config.json'
-        private_write(candidate,json.dumps(merge_config(config,plan['source_revision']),indent=2).encode());h.own(candidate)
+        private_write(candidate,json.dumps(merge_config(config,plan['source_revision'],self.activation),indent=2).encode());h.own(candidate)
         h.verify_connection(runtime,source,candidate,self.private/'runtime.env')
         receipt={'old_links':old,'new_source':str(source),'new_runtime':str(runtime),
             'old_config_sha256':sha((self.private/'config.json').read_bytes()),
@@ -260,7 +270,7 @@ class Rollout:
                 receipt['status']='switched';self.save(operation,receipt)
             since=datetime.now(timezone.utc).isoformat()
             h.ctl('start',SERVICE)
-            h.wait_poll(since,plan['source_revision'],wait_seconds)
+            h.wait_poll(since,plan['source_revision'],wait_seconds,enabled=self.activation is not None)
             receipt['status']='verified';self.save(operation,receipt)
         except BaseException:
             # Never restore database snapshots: new delivery receipts must survive.
@@ -313,6 +323,7 @@ def main(argv=None):
     parser.add_argument('--archive');parser.add_argument('--sha256')
     parser.add_argument('--operation',help='Existing private operation directory for rollback only')
     parser.add_argument('--wait-seconds',type=int,default=420)
+    parser.add_argument('--enable-urgent',action='store_true',help='Use the pinned event-mode profile after readonly native-field/everyone checks')
     args=parser.parse_args(argv)
     operation=None
     try:
@@ -340,9 +351,13 @@ def main(argv=None):
             operation=operations/(datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'-'+uuid.uuid4().hex[:8])
             operation.mkdir(mode=0o700)
             plan=extract(args.archive,operation/'stage',args.sha256);host.own(operation)
+            if args.enable_urgent:
+                require(plan.get('creation_producer_available') is True and plan.get('urgent_mode')=='new_task_event','event_mode_not_available')
+                rollout.activation=read_json(operation/'stage/urgent-activation.json')
             rollout.live(plan)
             if args.action=='deploy':rollout.deploy(operation/'stage',plan,operation,args.wait_seconds)
-        print(json.dumps({'status':args.action+'_complete','operation':str(operation),'urgent_enabled':False}))
+        print(json.dumps({'status':args.action+'_complete','operation':str(operation),
+            'urgent_enabled':rollout.activation is not None and args.action=='deploy'}))
         return 0
     except Exception as error:
         print(json.dumps({'status':'blocked','service':SERVICE,'operation':str(operation) if operation else None,

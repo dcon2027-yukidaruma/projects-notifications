@@ -25,28 +25,36 @@ Manifests pin the exact imported source/runtime bytes; Git preserves those bytes
 
 ## Urgent alerts
 
-The actual launcher composes the Urgent component with `enabled: false` by
-default. The current production polling composition has no trusted creation-time
-producer, so enabling JSON alone holds this feature without sending alerts.
-No real everyone alert or production activation is claimed.
+The actual launcher supports `mode: new_task_event`. At the instant the ordinary
+bot generates a new task-added event, its same stable snapshot determines whether
+native Priority is Urgent. That decision and the normal event commit together.
+Input during task creation before that first poll is included. A later upgrade
+after the first event never creates an alert. No creation-time timestamp equality
+or external webhook is required for this mode.
 
 Priority may be a native IssueFieldSingleSelect linked through a Project field.
 An empty Project wrapper options list does not establish that Priority is absent.
 The reader supports both legacy Project options and native Issue field values,
 and validates their exact definition and option identities separately.
-Neither a current Urgent value, Issue body text nor equal API timestamps proves
-the Priority selected when content was created.
+Issue body text is never interpreted as Priority.
 
-A future trusted producer must establish initial Urgent at creation. First
-observation is a baseline with no historical alerts. Only new Project items with
-new underlying content and an authoritative future creation witness can queue.
-Priority edits, re-additions, duplicates, late evidence and restarts cannot turn
-historical content into a creation alert. The dedicated everyone route requires
-verified identity, destination, effective permissions and a durable owned claim.
-Ordinary notifications retain their existing mention restrictions.
+Initial baselines, previously seen item/content identities, imported Issues created
+before activation or the previous successful Project poll, creations during a
+process stop, and long polling gaps cannot generate everyone alerts. The frozen
+decision is never recomputed from later Priority values. General-channel delivery
+waits for the matching progress-channel event's confirmed sent receipt. Pending or
+unknown ordinary delivery cannot trigger it. Re-additions and retries cannot
+duplicate an alert. First-event non-Urgent decisions remain final.
+
+Default configuration remains disabled. The rollout tool's explicit
+`--enable-urgent` selects a separately supplied private native-field profile and
+verifies application/bot/guild/channel identities plus effective everyone rights
+with POST disabled before switching. It never grants permissions. Ordinary
+notifications retain their existing mention restrictions. Real activation and
+everyone delivery are not claimed by offline tests.
 
 Ambiguous sends remain unknown and are never blindly resent. Existing delivery
 receipts, directory exclusions, freshness guards, weekly boundaries and deadline
 state must be retained during deployment. See [deployment notes](deploy/README.md).
-The [root rollout tool](deploy/OPERATIONS.md) automates the disabled candidate's
-verification, service switch and rollback; it does not supply creation evidence.
+The [root rollout tool](deploy/OPERATIONS.md) automates staged validation, optional
+event-mode activation, the service switch and receipt-preserving rollback.

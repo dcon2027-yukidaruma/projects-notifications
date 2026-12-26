@@ -14,18 +14,18 @@ and all delivery receipts intact while preparing integration.
    Synthetic identifiers in this source snapshot are examples, not live targets.
 3. Read the actual Project metadata and its unique Priority/Urgent definition.
    Do not add or replace workflow options just to make a test pass.
-4. Supply an authenticated creation-time producer that includes the initial
-   Priority. Do not instantiate `CreationWitness` from a read-time snapshot,
-   unverified external JSON or guessed timestamp equivalence. If such a producer
-   is unavailable, keep everyone alerts disabled and report the missing source.
+4. Use `mode: new_task_event`. The ordinary Journal's added event and same-snapshot
+   native Priority decision are saved atomically. This captures the value when
+   the first ordinary notification is generated. Later edits never requalify it.
+   The legacy injected `CreationWitness` path is not required by this mode.
 5. Verify the existing bot application/user, guild, general channel and effective
    VIEW_CHANNEL, SEND_MESSAGES, EMBED_LINKS and MENTION_EVERYONE permissions.
    Do not grant additional permissions without the required authorization.
 6. Retain the dedicated alert route in the integrated pinned transport.
    A general message, external title, field value or forged payload flag must not
    gain everyone permission. Keep all other routes' mention restrictions.
-   The current composition deliberately supplies no creation producer: keep
-   `urgent_alerts` set to `{"enabled":false}`. JSON cannot create authority.
+   Default config stays disabled. Explicit `--enable-urgent` uses the reviewed
+   private profile only after native-definition and effective-rights verification.
 7. Run source/runtime/weekly/urgent regression tests through the actual launcher
    and run its live connection check with POST disabled. Test unknown receipts,
    concurrent workers, re-additions, initialization and priority edits offline.

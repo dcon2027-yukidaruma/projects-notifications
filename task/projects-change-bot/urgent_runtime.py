@@ -120,7 +120,13 @@ def configure(worker, config, transport, state, source, worker_module, github_to
               project_id=None, project_url=None,
               clock=lambda: datetime.now(timezone.utc)):
     value = config.get('urgent_alerts', {'enabled': False})
+    if isinstance(value,dict) and value.get('mode')=='new_task_event':
+        import urgent_events
+        return urgent_events.configure(worker,config,transport,state,source,worker_module,github_token,
+            project_id=project_id,project_url=project_url,clock=clock,metadata_reader=metadata_reader)
     if type(value) is dict and set(value) == {'enabled'} and value['enabled'] is False:
+        import urgent_events
+        urgent_events.disable(worker)
         return StatusWorker(worker, 'disabled', 'not_enabled')
     required = {'enabled', 'priority_field_id', 'urgent_option_id'}
     if (not isinstance(value, dict) or set(value) not in (required, required | {'issue_field_id'})

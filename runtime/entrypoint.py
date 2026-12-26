@@ -14,7 +14,7 @@ import threading
 import urllib.request
 from datetime import datetime, timezone
 
-REVISION = '4d9c59464ef6b3b022604b34d58131394c97f340be58f519dbcffe49bb91efa7'
+REVISION = 'ae302ae64971a1bc0d2750fd02899507d136ee0daeb6777dfbba090fbbe5b9f3'
 APPLICATION = '7000000000000000006'
 GUILD = '7000000000000000004'
 CHANNEL = '7000000000000000005'
@@ -395,6 +395,14 @@ def main(argv=None, *, env=None, loader=load_modules, lock=runtime_lock,
             snapshot = worker_module.stable_collect(worker_module.GitHubReader(github_token))
             if snapshot.get('project_id') != PROJECT:
                 raise Blocked('github_project_mismatch')
+            if config.get('urgent_alerts',{}).get('enabled') is True:
+                import urgent_events
+                try:
+                    verified = urgent_events.verify_configuration(config,transport,args.source_root,worker_module,github_token,
+                        project_id=PROJECT,project_url=importlib.import_module('project_bot').PROJECT_URL)
+                except ValueError as error:
+                    raise Blocked(str(error)) from None
+                emit('urgent_event_source_verified', **verified)
             emit('connections_verified', application_id=APPLICATION, bot_user_id=transport.bot_id,
                  guild_id=GUILD, channel_id=CHANNEL, project_id=PROJECT,
                  items=len(snapshot['items']), posts=0, urgent_alerts_armed=False)
