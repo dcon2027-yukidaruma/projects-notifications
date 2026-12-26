@@ -103,7 +103,9 @@ class ManualRollout(unittest.TestCase):
 
     def execute(self, args, **kwargs):
         self.commands.append(args)
-        if args[0] == "env":
+        if args[0] == "runuser":
+            args = args[args.index("--") + 1 :]
+        while args[0] == "env":
             args = args[1:]
             while args and "=" in args[0]:
                 args = args[1:]
@@ -154,13 +156,39 @@ class ManualRollout(unittest.TestCase):
             shutil.copytree(runtime, view / "runtime", dirs_exist_ok=True)
         return view
 
-    def invoke(self, action, *extra):
+    def invoke(self, action, *extra, automatic_owner=False):
+        import pwd
+
         output = io.StringIO()
-        args = [action, "--user", "fixture-owner"]
+        args = [action] if automatic_owner else [action, "--user", "fixture-owner"]
         if action != "rollback":
             args += ["--archive", str(self.archive), "--sha256", self.sha]
+        real_host = operator.Host
+        real_exists = Path.exists
+        account = SimpleNamespace(
+            pw_name="fixture-owner",
+            pw_dir=str(self.world.home),
+            pw_uid=os.getuid(),
+            pw_gid=os.getgid(),
+        )
+
+        def factory(user):
+            real_host.__init__(self.host, user)
+            return self.host
+
+        def exists(path):
+            return (
+                True
+                if str(path) == "/run/user/" + str(account.pw_uid) + "/bus"
+                else real_exists(path)
+            )
+
         with (
-            patch.object(operator, "Host", return_value=self.host),
+            patch.object(operator, "Host", side_effect=factory),
+            patch.object(operator.os, "geteuid", return_value=0),
+            patch.object(pwd, "getpwnam", return_value=account),
+            patch.object(pwd, "getpwall", return_value=[account]),
+            patch.object(Path, "exists", exists),
             patch.object(operator.subprocess, "run", side_effect=self.execute),
             contextlib.redirect_stdout(output),
             contextlib.redirect_stderr(output),
@@ -168,6 +196,10 @@ class ManualRollout(unittest.TestCase):
             code = operator.main(args + list(extra))
         self.output = output.getvalue()
         return code
+
+    def test_operator_resolves_the_single_existing_service_owner_without_auth_creation(self):
+        self.assertEqual(self.invoke("stage", automatic_owner=True), 0, self.output)
+        self.assertFalse(any("stop" in c for c in self.commands))
 
     def test_operator_stage_deploy_rollback_preserves_private_config_and_db(self):
         self.assertEqual(self.invoke("stage"), 0, self.output)
