@@ -18,7 +18,11 @@ def build(root, destination, commit):
     paths = {root / name for name in source} | {root / "runtime" / name for name in runtime}
     paths |= {root / "MANIFEST.sha256.json", root / "runtime/MANIFEST.sha256.json"}
     for base in (root / "deploy", root / "ci"):
-        paths |= {p for p in base.rglob("*.py") if "__pycache__" not in p.parts}
+        paths |= {
+            p
+            for p in base.rglob("*")
+            if p.is_file() and p.suffix in (".py", ".in", ".md") and "__pycache__" not in p.parts
+        }
     files = {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(paths)}
     manifest = {
         "schema_version": 1,

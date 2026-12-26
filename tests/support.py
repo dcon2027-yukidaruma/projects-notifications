@@ -132,6 +132,7 @@ class World:
         self.items, self.documents = {}, {}
         self.comments = {}
         self.fault = None
+        self.overwrites = []
         self.urgent_mode = "new_task_event"
         self.creation_source = None
         self.creation_records = {}
@@ -444,7 +445,7 @@ class World:
                     else "\u30ea\u30de\u30a4\u30f3\u30c9"
                     if ident == self.reminder
                     else "progress",
-                    "permission_overwrites": [],
+                    "permission_overwrites": self.overwrites,
                 }
             elif path.endswith("/roles"):
                 permissions = self.urgent_alerts.REQUIRED_PERMISSIONS

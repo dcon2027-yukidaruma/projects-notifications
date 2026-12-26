@@ -265,8 +265,15 @@ class Deployment:
             name: str(self.host.pointer(self.base / name)) for name in ("current", "source-current")
         }
         manifests = {}
+        release_manifests = {}
         for pointer, target in pointers.items():
             require(Path(target).is_relative_to(self.base.resolve()), "live_release_outside_layout")
+            release_root = Path(target) if pointer == "source-current" else Path(target).parent
+            if (release_root / "RELEASE-MANIFEST.json").exists():
+                verify(release_root)
+                release_manifests[str(release_root)] = digest(
+                    (release_root / "RELEASE-MANIFEST.json").read_bytes()
+                )
             manifests[pointer] = digest((Path(target) / "MANIFEST.sha256.json").read_bytes())
             manifest = read(Path(target) / "MANIFEST.sha256.json")
             revision = digest(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode())
@@ -288,6 +295,7 @@ class Deployment:
             "config_sha256": digest(config.read_bytes()),
             "dropin_sha256": digest(self.dropin.read_bytes()) if self.dropin.exists() else None,
             "manifest_sha256": manifests,
+            "release_manifest_sha256": release_manifests,
         }
 
     def prepare(self, release, operation, activation=None):

@@ -432,3 +432,36 @@ class ServiceEntry(unittest.TestCase):
                 for path, p in world.posts
             )
         )
+
+    def test_member_permission_override_restores_only_verified_channel_rights(self):
+        world = self.world()
+
+        def rights(w):
+            required = w.urgent_alerts.REQUIRED_PERMISSIONS
+            w.overwrites = [
+                {"id": w.app.GUILD, "type": 0, "deny": str(required), "allow": "0"},
+                {"id": w.app.APPLICATION, "type": 1, "deny": "0", "allow": str(required)},
+            ]
+            w.add(2, True)
+
+        self.assertEqual(world.run([rights], self.driver), 0, world.output)
+        self.assertEqual(
+            sum(p.get("content") == "@everyone" for path, p in world.posts), 1, world.output
+        )
+
+    def test_invalid_private_binding_fails_before_any_remote_call(self):
+        world = self.world()
+        # Establish a legitimate preexisting VM fixture before testing startup.
+        world.run([], driver="integration")
+        import json
+        from tests.support import save
+
+        path = world.private / "bindings.json"
+        value = json.loads(path.read_text(encoding="utf-8"))
+        token = next(k for k, v in value["replacements"].items() if v == world.app.APPLICATION)
+        value["replacements"][token] = "not-a-discord-id"
+        save(path, value)
+        count = len(world.calls)
+        self.assertEqual(world.launch(), 2, world.output)
+        self.assertIn("private_release_configuration_invalid", world.output)
+        self.assertEqual(len(world.calls), count)

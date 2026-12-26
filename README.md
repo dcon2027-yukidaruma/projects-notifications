@@ -23,6 +23,20 @@ suites, followed by an offline entrypoint check. It uses fake APIs and temporary
 post messages or require credentials. Platform-specific tests report skips.
 Manifests pin the exact imported source/runtime bytes; Git preserves those bytes.
 
+CI runs Ruff lint and format checks, then three independent coverage jobs over
+the same complete first-party application: unit/component regression,
+integration and E2E. Each job must cover at least 80% of executable lines. Branch
+coverage is also reported separately. Only test code and the unchanged vendored
+dependency are omitted. Child Python processes are measured; reports from
+different categories are never combined. The E2E suite runs the production
+launcher, operator commands and full-app consecutive release/rollback flows
+against temporary private files, real SQLite, fake remote APIs and fake systemd.
+
+Only a successful push to main publishes a SHA-addressed release with a GitHub
+build-provenance attestation. PR jobs use hosted runners, read-only permissions
+and no production secrets or VM access. See [pull deployment](deploy/PULL-CD.md)
+for the one-time VM bootstrap and safe repeat updates.
+
 ## Urgent alerts
 
 The actual launcher supports `mode: new_task_event`. At the instant the ordinary
