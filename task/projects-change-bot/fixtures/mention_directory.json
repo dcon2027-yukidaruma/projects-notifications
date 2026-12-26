@@ -1,0 +1,9 @@
+{
+  "note": "Synthetic identities only; no production mappings",
+  "rows": [
+    ["GitHub", "DiscordのID"],
+    ["fixture-alice", "700000000000000001"],
+    ["fixture-bob", "700000000000000009"],
+    ["fixture-mentor", ""]
+  ]
+}

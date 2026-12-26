@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "project_url": "https://github.com/orgs/example-org/projects/3",
+  "observation_started_at": "2026-11-02T00:00:00+09:00",
+  "complete_through": "2026-11-04T12:00:00+09:00",
+  "events": [
+    {"event_id":"baseline:1","occurred_at":"2026-11-02T09:00:00+09:00","kind":"baseline","item":{"id":"fixture-1","title":"試作の確認"}},
+    {"event_id":"change:1","occurred_at":"2026-11-02T10:00:00+09:00","kind":"field_changed","item":{"id":"fixture-1","title":"試作の確認"},"field":"status","before":"Todo","after":"In progress"},
+    {"event_id":"change:2","occurred_at":"2026-11-03T10:00:00+09:00","kind":"field_changed","item":{"id":"fixture-1","title":"試作の確認"},"field":"due_date","before":null,"after":"2026-11-06"},
+    {"event_id":"change:3","occurred_at":"2026-11-04T11:00:00+09:00","kind":"field_changed","item":{"id":"fixture-1","title":"試作の確認"},"field":"assignees","before":[],"after":["fixture-user"]}
+  ]
+}

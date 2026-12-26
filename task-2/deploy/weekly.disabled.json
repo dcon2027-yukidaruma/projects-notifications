@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "enabled": false,
+  "project_url": "https://github.com/orgs/example-org/projects/3",
+  "guild_id": "7000000000000000004",
+  "channel_id": "7000000000000000005",
+  "timezone": "Asia/Tokyo",
+  "weekday": "Wednesday",
+  "hour": 12,
+  "minute": 0,
+  "max_delay_seconds": 300
+}

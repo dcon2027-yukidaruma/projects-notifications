@@ -1,0 +1,46 @@
+{
+  "complete_through": "2026-11-04T12:00:00+09:00",
+  "events": [
+    {
+      "after": [
+        "fixture-bob"
+      ],
+      "before": [],
+      "event_id": "fad638907ae8069a907ff9dcb2775eefbd3bd12963d1ce1599d4208dfc6d79c2:assignees",
+      "field": "assignees",
+      "item": {
+        "id": "FIXTURE1",
+        "title": "試作 @everyone"
+      },
+      "kind": "field_changed",
+      "occurred_at": "2026-11-04T11:55:00+09:00"
+    },
+    {
+      "after": "2026-11-10",
+      "before": "2026-11-06",
+      "event_id": "fad638907ae8069a907ff9dcb2775eefbd3bd12963d1ce1599d4208dfc6d79c2:DUE",
+      "field": "due_date",
+      "item": {
+        "id": "FIXTURE1",
+        "title": "試作 @everyone"
+      },
+      "kind": "field_changed",
+      "occurred_at": "2026-11-04T11:55:00+09:00"
+    },
+    {
+      "after": "In progress",
+      "before": "Todo",
+      "event_id": "fad638907ae8069a907ff9dcb2775eefbd3bd12963d1ce1599d4208dfc6d79c2:STATUS",
+      "field": "status",
+      "item": {
+        "id": "FIXTURE1",
+        "title": "試作 @everyone"
+      },
+      "kind": "field_changed",
+      "occurred_at": "2026-11-04T11:55:00+09:00"
+    }
+  ],
+  "observation_started_at": "2026-11-02T00:00:00+09:00",
+  "project_url": "https://github.com/orgs/example-org/projects/3",
+  "schema_version": 1
+}
