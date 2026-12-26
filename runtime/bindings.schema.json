@@ -1,0 +1,17 @@
+{
+  "0000000000000000000000000000000000000000000000000000000000000000": "sha256",
+  "60000016": "hex8",
+  "7000000000000000004": "discord_id",
+  "7000000000000000005": "discord_id",
+  "7000000000000000006": "discord_id",
+  "7000000000000000007": "discord_id",
+  "EXAMPLE_NODE_1": "github_node",
+  "EXAMPLE_NODE_4": "github_node",
+  "EXAMPLE_NODE_5": "github_node",
+  "EXAMPLE_PRIVATE_SHEET": "sheet_id",
+  "a0000001": "hex8",
+  "a0000003": "hex8",
+  "example-org": "slug",
+  "example-repo": "slug",
+  "sheet-reader@example-project.iam.gserviceaccount.com": "service_account"
+}

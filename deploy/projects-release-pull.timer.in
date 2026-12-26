@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for verified main Projects Notifications releases
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=30
+Unit=projects-release-pull.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,13 @@
+[Unit]
+Description=Apply only verified main Projects Notifications releases
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/dcon-projects-runtime/source-current
+ExecStart=/usr/bin/python3 -B -m deploy.agent --repository REPOSITORY_OWNER/projects-notifications
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+TimeoutStartSec=900
