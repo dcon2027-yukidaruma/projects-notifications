@@ -4,7 +4,8 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from tests.support import World
+from datetime import timedelta
+from tests.support import World, Clock
 
 
 @unittest.skipIf(
@@ -162,3 +163,113 @@ class ServiceEntry(unittest.TestCase):
         self.assertEqual(world.run([lambda w: None]), 0, world.output)
         self.assertIn("gateway_close_4004", world.output)
         self.assertFalse(world.posts)
+
+    def test_body_and_comment_changes_merge_into_one_progress_message_with_safe_mentions(self):
+        world = self.world()
+
+        def change(w):
+            def link(login):
+                return (
+                    '<a class="user-mention" href="https://github.com/'
+                    + login
+                    + '" data-hovercard-type="user" data-hovercard-url="/users/'
+                    + login
+                    + '/hovercard">@'
+                    + login
+                    + "</a>"
+                )
+
+            html = (
+                "<p>Review "
+                + link("alice")
+                + " "
+                + link("blocked-user")
+                + "</p><code>@everyone</code><script>hidden</script>"
+            )
+            w.documents[1].update(
+                body_html=html,
+                body="Review",
+                body_text="Review",
+                updated_at=Clock.value.isoformat(),
+                comments=1,
+            )
+            w.comments[1] = [
+                {
+                    "node_id": "COMMENT_1",
+                    "html_url": w.documents[1]["html_url"] + "#issuecomment-123",
+                    "issue_url": "https://api.github.com/repos/test-org/test-repo/issues/1",
+                    "created_at": Clock.value.isoformat(),
+                    "updated_at": Clock.value.isoformat(),
+                    "body_html": html,
+                    "body": "Review",
+                    "body_text": "Review",
+                }
+            ]
+            w.items[1]["content"]["assignees"]["nodes"] = [{"login": "alice"}]
+
+        self.assertEqual(world.run([change, lambda w: None], self.driver), 0, world.output)
+        progress = [
+            p
+            for path, p in world.posts
+            if path == "/channels/" + world.app.PROJECTS_CHANNEL + "/messages"
+        ]
+        self.assertEqual(len(progress), 1, world.output)
+        self.assertEqual(progress[0]["allowed_mentions"]["users"], [world.user])
+        self.assertEqual(progress[0]["allowed_mentions"]["parse"], [])
+        self.assertNotIn(world.blocked, progress[0]["allowed_mentions"]["users"])
+
+    def test_incomplete_nested_snapshots_and_unavailable_sources_recover_without_spam(self):
+        for fault in ("null_content", "nested_truncated", "duplicate_item", "source_unavailable"):
+            with self.subTest(fault=fault):
+                world = self.world()
+
+                def fail(w):
+                    w.fault = fault
+                    w.add(2, False)
+
+                def recover(w):
+                    w.fault = None
+
+                self.assertEqual(world.run([fail, recover], self.driver), 0, world.output)
+                self.assertFalse(any(p.get("content") == "@everyone" for path, p in world.posts))
+                self.assertLessEqual(
+                    sum(
+                        path == "/channels/" + world.app.PROJECTS_CHANNEL + "/messages"
+                        for path, p in world.posts
+                    ),
+                    1,
+                )
+
+    def test_sheet_sync_failure_keeps_original_timestamp_then_holds_stale_mentions(self):
+        for fault in ("sheet_unavailable", "sheet_bad_headers"):
+            with self.subTest(fault=fault):
+                world = self.world()
+
+                def fail(w):
+                    w.fault = fault
+                    Clock.value += timedelta(minutes=11)
+                    w.items[1]["content"]["assignees"]["nodes"] = [{"login": "alice"}]
+
+                self.assertEqual(world.run([fail], self.driver), 0, world.output)
+                self.assertIn('"status": "held"', world.output)
+                self.assertFalse(any(p["allowed_mentions"].get("users") for path, p in world.posts))
+
+    def test_wrong_discord_receipt_is_durable_unknown_and_never_repeated(self):
+        world = self.world()
+
+        def wrong(w):
+            w.fault = "wrong_receipt"
+            w.add(2, True)
+
+        def recovered(w):
+            w.fault = None
+
+        self.assertEqual(world.run([wrong, recovered], self.driver), 0, world.output)
+        self.assertFalse(any(p.get("content") == "@everyone" for path, p in world.posts))
+        self.assertEqual(
+            sum(
+                path == "/channels/" + world.app.PROJECTS_CHANNEL + "/messages"
+                for path, p in world.posts
+            ),
+            1,
+        )

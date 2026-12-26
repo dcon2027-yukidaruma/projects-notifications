@@ -130,6 +130,7 @@ class World:
         save(self.private / "bindings.json", {"version": 1, "replacements": self.bindings})
         self.posts, self.calls = [], []
         self.items, self.documents = {}, {}
+        self.comments = {}
         self.fault = None
         self.presence_enabled = False
         self.gateway_mode = "ready"
@@ -346,6 +347,13 @@ class World:
             project["items"]["pageInfo"]["hasNextPage"] = True
         if self.fault == "count":
             project["items"]["totalCount"] += 1
+        if self.fault == "null_content":
+            project["items"]["nodes"][0]["content"] = None
+        if self.fault == "nested_truncated":
+            project["items"]["nodes"][0]["fieldValues"]["pageInfo"]["hasNextPage"] = True
+        if self.fault == "duplicate_item":
+            project["items"]["nodes"].append(project["items"]["nodes"][0])
+            project["items"]["totalCount"] += 1
         if "issue_field:node" in query:
             return {
                 "data": {
@@ -380,7 +388,13 @@ class World:
         elif "api.github.com/repos/" in url:
             path = urllib.parse.urlsplit(url).path
             number = int(path.split("/issues/")[1].split("/")[0])
-            result = [] if path.endswith("/comments") else self.documents[number]
+            result = (
+                self.comments.get(number, [])
+                if path.endswith("/comments")
+                else self.documents[number]
+            )
+            if self.fault == "source_unavailable":
+                raise TimeoutError("fake source unavailable")
         elif "discord.com/api/v10" in url:
             path = url.split("/api/v10")[1]
             if method == "POST":
@@ -389,6 +403,8 @@ class World:
                 if self.fault == "response_lost":
                     raise TimeoutError("fake response lost after accepted")
                 result = {"id": str(1000 + len(self.posts)), "channel_id": path.split("/")[2]}
+                if self.fault == "wrong_receipt":
+                    result["channel_id"] = "9000000000000000000"
             elif path == "/applications/@me":
                 result = {"id": self.app.APPLICATION}
             elif path == "/users/@me":
@@ -427,6 +443,8 @@ class World:
                 "expires_in": 3600,
             }
         elif url.startswith(self.sheet_sync.API + "?"):
+            if self.fault == "sheet_unavailable":
+                raise TimeoutError("fake sheet unavailable")
             result = {
                 "spreadsheetId": self.sheet_sync.SHEET,
                 "sheets": [
@@ -451,6 +469,8 @@ class World:
                 else [[header[1]], [self.user], [self.blocked]]
             )
             result = {"range": cells, "values": values}
+            if self.fault == "sheet_bad_headers" and cells.endswith("A1:B1"):
+                result["values"] = [["GitHub", "GitHub"]]
         else:
             raise AssertionError("Unexpected fake API endpoint")
         return Response(json.dumps(result).encode())

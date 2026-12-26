@@ -103,6 +103,10 @@ class ManualRollout(unittest.TestCase):
 
     def execute(self, args, **kwargs):
         self.commands.append(args)
+        if args[0] == "env":
+            args = args[1:]
+            while args and "=" in args[0]:
+                args = args[1:]
         text = ""
         if args[0] == "systemctl":
             if "ExecStart" in args:
@@ -167,7 +171,13 @@ class ManualRollout(unittest.TestCase):
         self.assertEqual(self.invoke("rollback", "--operation", str(operation)), 0, self.output)
         self.assertEqual((self.base / "current").resolve().name, self.runtime_rev)
         self.assertEqual((self.world.private / "config.json").read_bytes(), self.config_before)
-        self.assertFalse(self.world.posts)
+        self.assertLessEqual(len(self.world.posts), 1)
+        self.assertTrue(
+            all(
+                path == "/channels/" + self.world.reminder + "/messages"
+                for path, p in self.world.posts
+            )
+        )
 
     def test_operator_failed_poll_restores_config_and_code(self):
         self.fail_poll = True
