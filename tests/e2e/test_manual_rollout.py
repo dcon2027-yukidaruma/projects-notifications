@@ -120,13 +120,14 @@ class ManualRollout(unittest.TestCase):
                 text = str(self.world.private / "runtime.env")
             elif "start" in args:
                 Clock.value += timedelta(seconds=300)
-                self.world.root = self.seed
+                self.world.root = self.execution_view((self.base / "current").resolve())
                 code = self.world.run([], initialize=False, arrange=False)
                 assert code == 0, self.world.output
                 self.journal = self.world.output
         elif args[0] == "systemd-run":
             config = Path(args[args.index("--config") + 1])
-            self.world.root = self.seed
+            entry = next(Path(a) for a in args if str(a).endswith("/entrypoint.py"))
+            self.world.root = self.execution_view(entry.parent)
             code = self.world.launch(verify=True, config_path=config)
             assert code == 0, self.world.output
             text = self.world.output
@@ -143,6 +144,15 @@ class ManualRollout(unittest.TestCase):
         else:
             raise AssertionError("unexpected operator command")
         return SimpleNamespace(returncode=0, stdout=text.encode(), stderr=b"")
+
+    def execution_view(self, runtime):
+        # The legacy layout has separate runtime/source roots. Compose the exact
+        # two immutable inputs for the public launcher's VM-private binding step.
+        view = self.temp / ("execution-" + runtime.name)
+        if not view.exists():
+            shutil.copytree(self.seed, view)
+            shutil.copytree(runtime, view / "runtime", dirs_exist_ok=True)
+        return view
 
     def invoke(self, action, *extra):
         output = io.StringIO()
