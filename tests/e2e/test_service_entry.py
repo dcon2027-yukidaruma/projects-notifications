@@ -397,3 +397,38 @@ class ServiceEntry(unittest.TestCase):
         self.assertEqual(world.run([lambda w: w.add(2, True)]), 0, world.output)
         self.assertIn("creation_read_unverified", world.output)
         self.assertFalse(any(p.get("content") == "@everyone" for path, p in world.posts))
+
+    def test_retained_witness_unknown_receipt_is_not_resent(self):
+        world = self.world()
+        world.urgent_mode = "witness"
+        world.creation_source = SimpleNamespace(
+            collect=lambda snapshot, now: [
+                world.urgent_alerts.CreationWitness(**record)
+                for record in world.creation_records.values()
+            ]
+        )
+
+        def lost(w):
+            w.fault = "response_lost"
+            w.add(2, True)
+
+        def recover(w):
+            w.fault = None
+
+        self.assertEqual(world.run([lost, recover]), 0, world.output)
+        self.assertEqual(
+            sum(p.get("content") == "@everyone" for path, p in world.posts), 1, world.output
+        )
+        self.assertIn('"unknown": 1', world.output)
+
+    def test_urgent_missing_everyone_permission_keeps_ordinary_notifications(self):
+        world = self.world()
+        world.fault = "no_everyone"
+        self.assertEqual(world.run([lambda w: w.add(2, True)], self.driver), 0, world.output)
+        self.assertFalse(any(p.get("content") == "@everyone" for path, p in world.posts))
+        self.assertTrue(
+            any(
+                path == "/channels/" + world.app.PROJECTS_CHANNEL + "/messages"
+                for path, p in world.posts
+            )
+        )

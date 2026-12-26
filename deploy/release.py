@@ -390,6 +390,11 @@ class Deployment:
             self.host.service("stop")
             if changed:
                 with self.host.lock(self.state):
+                    require(
+                        digest((self.private / "config.json").read_bytes())
+                        in (before["config_sha256"], digest(candidate.read_bytes())),
+                        "concurrent_config_edit_preserved",
+                    )
                     self.restore(operation, before)
             self.host.command(["systemctl", "--user", "daemon-reload"])
             self.host.service("start")
@@ -410,6 +415,10 @@ class Deployment:
             self.dropin.unlink()
 
     def rollback(self, operation):
+        with self.host.deployment_lock(self.base):
+            return self._rollback(operation)
+
+    def _rollback(self, operation):
         receipt = read(operation / "receipt.json")
         require(
             receipt["state"] == "verified" and self.snapshot() == receipt["after"],

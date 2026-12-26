@@ -343,7 +343,7 @@ class World:
             "project_id": p.PROJECT_ID,
             "item_id": self.items[number]["id"],
             "content_id": content["id"],
-            "created_at": created.isoformat(),
+            "created_at": self.items[number]["createdAt"],
             "priority_field_id": self.priority_field,
             "initial_option_id": self.urgent if urgent else "normal",
             "issue_field_id": self.issue_field,
