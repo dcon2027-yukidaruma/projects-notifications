@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import shutil
 import subprocess
 import tempfile
 from types import SimpleNamespace
@@ -38,9 +39,16 @@ class ReleaseLifecycle(unittest.TestCase):
         release.point(self.dep.base / "current", seed / "runtime")
         release.point(self.dep.base / "source-current", seed)
         self.archives = {}
+        second_source = self.temp / "code-b"
+        shutil.copytree(seed, second_source)
+        entry = second_source / "runtime/entrypoint.py"
+        entry.write_bytes(entry.read_bytes() + b"\nBUILD_SERIAL = 'release-b'\n")
+        runtime = release.read(second_source / "runtime/MANIFEST.sha256.json")
+        runtime["entrypoint.py"] = release.digest(entry.read_bytes())
+        save(second_source / "runtime/MANIFEST.sha256.json", runtime)
         for char in "ab":
             archive = self.temp / (char + ".zip")
-            build(ROOT, archive, char * 40)
+            build(ROOT if char == "a" else second_source, archive, char * 40)
             self.archives[char * 40] = archive.read_bytes()
         self.commit = "a" * 40
         self.repo = "example-org/projects-notifications"
@@ -152,6 +160,7 @@ class ReleaseLifecycle(unittest.TestCase):
         self.commit = "b" * 40
         self.assertEqual(self.pull(), 0, self.output)
         checkpoint = release.read(self.dep.base / "deployed.json")
+        self.assertEqual(self.world.app.BUILD_SERIAL, "release-b")
         db = self.world.state / "projects.sqlite3"
         with contextlib.closing(sqlite3.connect(db)) as connection:
             connection.execute("CREATE TABLE IF NOT EXISTS preservation_probe(receipt TEXT)")
@@ -160,6 +169,7 @@ class ReleaseLifecycle(unittest.TestCase):
         with patch.object(release.subprocess, "run", side_effect=self.execute):
             self.dep.rollback(Path(checkpoint["operation"]))
         self.assertEqual((self.dep.base / "source-current").resolve().name, "a" * 40)
+        self.assertFalse(hasattr(self.world.app, "BUILD_SERIAL"))
         with contextlib.closing(sqlite3.connect(db)) as connection:
             self.assertEqual(
                 connection.execute("SELECT receipt FROM preservation_probe").fetchall(),
