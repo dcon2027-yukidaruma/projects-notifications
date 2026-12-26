@@ -85,14 +85,15 @@ class Stop:
 
 
 class World:
-    def __init__(self, directory, *, sheets=True):
+    def __init__(self, directory, *, sheets=True, root=None):
+        self.root = Path(root).resolve() if root is not None else ROOT
         self.home = Path(directory).resolve()
         self.private = self.home / ".config/dcon-projects"
         self.state = self.home / ".local/state/dcon-projects"
         self.private.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.state.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.bindings = fake_bindings(
-            json.loads((ROOT / "runtime/bindings.schema.json").read_text())
+            json.loads((self.root / "runtime/bindings.schema.json").read_text())
         )
         self.sheets = sheets
         if sheets:
@@ -136,7 +137,7 @@ class World:
         )
         Clock.value = datetime(2030, 1, 2, 2, 50, tzinfo=timezone.utc)
 
-    def modules(self, app):
+    def modules(self, app, initialize=True, config_path=None):
         import importlib
 
         self.app = app
@@ -144,6 +145,7 @@ class World:
             "project_bot",
             "worker",
             "deadline_reminders",
+            "deadline_runtime",
             "directory_provider",
             "sheet_sync",
             "mention_adapter",
@@ -200,6 +202,11 @@ class World:
                 "urgent_option_id": self.urgent,
             },
         }
+        if not initialize:
+            self.config = json.loads(
+                Path(config_path or self.private / "config.json").read_text(encoding="utf-8")
+            )
+            return
         save(self.private / "config.json", self.config)
         save(
             self.private / "mention-exclusions.json",
@@ -457,11 +464,11 @@ class World:
         import projects_route
 
         projects_route.configure(base, self.config, self.worker, "fake", transport)
-        sync = self.app.configure_sheet_sync(self.config, ROOT)
+        sync = self.app.configure_sheet_sync(self.config, self.root)
         if sync:
             sync.tick()
         runtime = self.app.configure_mentions(
-            base, self.config, ROOT, "fake", transport, self.state
+            base, self.config, self.root, "fake", transport, self.state
         )
         try:
             self.sheet_sync.prepare_activation_boundary(
@@ -471,9 +478,9 @@ class World:
         finally:
             runtime.close()
 
-    def run(self, actions, driver="e2e"):
-        with application(ROOT, self.private / "bindings.json") as app:
-            self.modules(app)
+    def run(self, actions, driver="e2e", initialize=True, arrange=True):
+        with application(self.root, self.private / "bindings.json") as app:
+            self.modules(app, initialize=initialize)
             import contextlib
             import urllib.request
 
@@ -489,31 +496,78 @@ class World:
                     m
                     for m in list(sys.modules.values())
                     if getattr(m, "__file__", None)
-                    and str(ROOT) in str(m.__file__)
+                    and str(self.root) in str(m.__file__)
                     and hasattr(m, "datetime")
                 ]:
                     stack.enter_context(patch.object(module, "datetime", Clock))
-                self.arrange()
+                if arrange:
+                    self.arrange()
                 output = io.StringIO()
                 with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
                     if driver == "e2e":
-                        code = app.main(
-                            [
-                                "--config",
-                                str(self.private / "config.json"),
-                                "--source-root",
-                                str(ROOT),
-                                "--run",
-                            ],
-                            env={"GITHUB_READ_TOKEN": "fake", "DISCORD_BOT_TOKEN": "fake"},
-                            stop=Stop(self, actions),
-                            install_signals=False,
-                        )
+                        code = 0
                     else:
                         code = self.integration(actions)
                 self.output = output.getvalue()
                 self.exit = code
-                return code
+        if driver == "e2e":
+            return self.launch(actions)
+        return code
+
+    def launch(self, actions=(), verify=False, config_path=None):
+        import contextlib
+        import importlib.util
+        import urllib.request
+
+        spec = importlib.util.spec_from_file_location(
+            "production_launch_fixture", self.root / "runtime/launch.py"
+        )
+        launcher = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(launcher)
+        output = io.StringIO()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(Path, "home", return_value=self.home))
+            stack.enter_context(patch.object(urllib.request, "urlopen", side_effect=self.api))
+            stack.enter_context(
+                patch.object(
+                    urllib.request, "build_opener", return_value=SimpleNamespace(open=self.api)
+                )
+            )
+
+            def loader(source):
+                import importlib
+
+                app = importlib.import_module("entrypoint")
+                modules = app.load_modules(source)
+                self.modules(app, initialize=False, config_path=config_path)
+                for module in list(sys.modules.values()):
+                    if (
+                        getattr(module, "__file__", None)
+                        and str(self.root) in str(module.__file__)
+                        and hasattr(module, "datetime")
+                    ):
+                        stack.enter_context(patch.object(module, "datetime", Clock))
+                return modules
+
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                code = launcher.main(
+                    [
+                        "--private-bindings",
+                        str(self.private / "bindings.json"),
+                        "--release-root",
+                        str(self.root),
+                        "--config",
+                        str(config_path or self.private / "config.json"),
+                        "--verify-connection" if verify else "--run",
+                    ],
+                    loader=loader,
+                    env={"GITHUB_READ_TOKEN": "fake", "DISCORD_BOT_TOKEN": "fake"},
+                    stop=Stop(self, list(actions)),
+                    install_signals=False,
+                )
+        self.output = output.getvalue()
+        self.exit = code
+        return code
 
     def integration(self, actions):
         # Integration driver composes real components; E2E uses the full CLI main.
@@ -539,18 +593,18 @@ class World:
         import deadline_runtime
 
         projects_route.configure(base, self.config, self.worker, "fake", transport)
-        self.app.configure_weekly(base, self.config, ROOT)
+        self.app.configure_weekly(base, self.config, self.root)
         runtime = self.app.configure_mentions(
-            base, self.config, ROOT, "fake", transport, self.state
+            base, self.config, self.root, "fake", transport, self.state
         )
         guarded = self.sheet_sync.ActivationGuard(runtime)
-        sync = self.app.configure_sheet_sync(self.config, ROOT)
+        sync = self.app.configure_sheet_sync(self.config, self.root)
         composed = self.sheet_sync.SyncedWorker(guarded, sync) if sync else guarded
         composed = deadline_runtime.configure(
-            composed, self.config, transport, self.state, ROOT, self.worker, "fake"
+            composed, self.config, transport, self.state, self.root, self.worker, "fake"
         )
         composed = self.app.configure_urgent(
-            composed, self.config, transport, self.state, ROOT, self.worker, "fake"
+            composed, self.config, transport, self.state, self.root, self.worker, "fake"
         )
         try:
             print(json.dumps(composed.tick(Clock.value)))

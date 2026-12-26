@@ -173,7 +173,7 @@ class Host:
         point(pointer, target)
 
     def verify_connection(self, release, config, private, operation):
-        self.command(
+        output = self.command(
             [
                 "systemd-run",
                 "--user",
@@ -197,6 +197,32 @@ class Host:
             ],
             operation / "connection-check.txt",
         )
+        events = []
+        for line in output.splitlines():
+            try:
+                events.append(json.loads(line))
+            except ValueError:
+                continue
+        require(
+            any(
+                e.get("status") == "connections_verified"
+                and e.get("posts") == 0
+                and e.get("urgent_alerts_armed") is False
+                for e in events
+            ),
+            "nonposting_connection_check_unverified",
+        )
+        if read(config).get("urgent_alerts", {}).get("enabled") is True:
+            require(
+                any(
+                    e.get("status") == "urgent_event_source_verified"
+                    and e.get("ready") is True
+                    and e.get("mode") == "new_task_event"
+                    and e.get("posts") == e.get("ledger_writes") == 0
+                    for e in events
+                ),
+                "event_source_or_everyone_rights_not_verified",
+            )
 
     def poll(self, since, revision, seconds=420):
         deadline = time.monotonic() + seconds

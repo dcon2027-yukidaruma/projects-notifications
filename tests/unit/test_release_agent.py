@@ -292,7 +292,13 @@ class HostBoundary(unittest.TestCase):
 
     def test_verify_connection_only_uses_existing_envfile_and_readonly_entrypoint(self):
         host = r.Host()
-        with patch.object(host, "command", return_value="") as command:
+        output = json.dumps(
+            {"status": "connections_verified", "posts": 0, "urgent_alerts_armed": False}
+        )
+        with (
+            patch.object(host, "command", return_value=output) as command,
+            patch.object(r, "read", return_value={}),
+        ):
             host.verify_connection(
                 Path("release"), Path("config"), Path("private"), Path("operation")
             )
