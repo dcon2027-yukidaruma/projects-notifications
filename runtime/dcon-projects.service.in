@@ -1,0 +1,21 @@
+# Inactive staging template. Not installed/enabled by entrypoint.
+[Unit]
+Description=DCON Projects change and Wednesday progress notifications
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=%h/.config/dcon-projects/runtime.env
+ConditionPathExists=%h/.config/dcon-projects/config.json
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/dcon-projects-runtime/current
+EnvironmentFile=%h/.config/dcon-projects/runtime.env
+ExecStart=/usr/bin/python3 -B %h/.local/share/dcon-projects-runtime/current/entrypoint.py --run --config %h/.config/dcon-projects/config.json
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target

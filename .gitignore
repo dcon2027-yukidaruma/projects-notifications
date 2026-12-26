@@ -9,7 +9,6 @@ __pycache__/
 *.sqlite*
 *.db*
 *.log
-runtime/
 state/
 private/
 .private/
@@ -19,5 +18,5 @@ private/
 *preview*.json
 *result*.json
 *receipt*.json
-*MANIFEST*.json
+!runtime/vendor-receipt.json
 .venv/

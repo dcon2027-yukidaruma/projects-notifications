@@ -1,60 +1,50 @@
 # Projects Notifications
 
-Python components for a GitHub Projects → Discord notification service, including
-change journaling, weekly summaries, directory-based mention guards, deadline
-reminders, and a creation-only urgent-alert component.
+Python service components for GitHub Projects notifications, weekly summaries,
+directory-based mentions, deadline reminders and creation-only Urgent alerts.
 
-This private repository starts with a **new, inspected history**. The imported core
-and tests use synthetic deployment identifiers and fixtures. It contains no member
-directory, real channel/guild IDs, credentials, environment files, databases, logs,
-or prior deployment history. Visibility is private because the complete runtime
-and its publication rights have not yet been reviewed.
-
-## Status
-
-- Core source and synthetic tests are version-controlled here.
-- The latest production launcher/runtime has **not** been imported: access to its
-  current artifact must be restored and verified first. Do not deploy an older
-  runtime in its place. In particular, preserve the repository-scoped comment
-  collection fix from the current running version.
-- `urgent/urgent_alerts.py` is a dependency-injected component with mock tests. It
-  is **not connected to production**, and no real everyone alert has been tested.
-- A trusted creation-time witness is required. A polling snapshot alone cannot
-  prove that a task was Urgent when it was created. Equal second-resolution API
-  timestamps are not treated as that proof. The current integration must supply
-  a verified creation producer before enabling this feature.
-- A uniquely verified `Priority` / `Urgent` option, exact destination identity and
-  effective mention-everyone permission are mandatory. Missing definitions hold
-  alerts rather than guessing an ID or editing a Project's workflow.
+This private repository uses synthetic deployment identifiers and fixtures. It
+contains the reviewed current launcher/runtime, including repository-scoped
+comment collection, and its offline integration tests. Real deployment mappings,
+credentials, directories, state and operational records are kept separately.
+These synthetic source snapshots are not ready-to-use production configuration.
+The vendored websocket-client dependency retains its upstream license.
 
 ## Tests
 
-Python 3.11+; standard library only for these components.
+Python 3.11+:
 
 ```sh
 python -B run_tests.py
 ```
 
-The report distinguishes optional runtime-dependent tests that cannot run until
-the reviewed current runtime artifact is available. All tests use temporary state
-and fake APIs; they do not post to Discord or modify GitHub.
+This runs source, weekly and actual launcher/runtime regression suites, followed
+by an offline entrypoint check. It uses fake APIs and temporary state; it does not
+post messages or require credentials. Platform-specific tests report skips.
+Manifests pin the exact imported source/runtime bytes; Git preserves those bytes.
 
-## Urgent alert behavior
+## Urgent alerts
 
-The first successful observation establishes a baseline with no historical alerts.
-Only a new item with new underlying content, created after activation and carrying
-a verified initial Urgent witness, can be queued. Later priority changes, edits,
-re-added items/content, duplicate witnesses, restart and replay cannot become new
-everyone notifications. Insufficient or late creation evidence is suppressed.
+The actual launcher composes the Urgent component with `enabled: false` by
+default. The current production polling composition has no trusted creation-time
+producer, so enabling JSON alone holds this feature without sending alerts.
+No real everyone alert or production activation is claimed.
 
-The general-channel payload is a fixed `@everyone` plus a short bounded embed.
-Everyone is explicitly allowed on this dedicated path only; user/role/reply mentions
-are disabled. External task titles cannot add another parsed mention. Ordinary
-notifications must retain their existing no-everyone policy.
+Priority may be a native IssueFieldSingleSelect linked through a Project field.
+An empty Project wrapper options list does not establish that Priority is absent.
+The reader supports both legacy Project options and native Issue field values,
+and validates their exact definition and option identities separately.
+Neither a current Urgent value, Issue body text nor equal API timestamps proves
+the Priority selected when content was created.
 
-Latest Project qualification and destination/permission checks precede the durable
-POST claim. An ambiguous send, timeout, HTTP failure or unconfirmed receipt remains
-unknown and is not automatically resent. Existing change/weekly/reminder ledgers
-must remain separate and must never be reset to introduce this feature.
+A future trusted producer must establish initial Urgent at creation. First
+observation is a baseline with no historical alerts. Only new Project items with
+new underlying content and an authoritative future creation witness can queue.
+Priority edits, re-additions, duplicates, late evidence and restarts cannot turn
+historical content into a creation alert. The dedicated everyone route requires
+verified identity, destination, effective permissions and a durable owned claim.
+Ordinary notifications retain their existing mention restrictions.
 
-See [deployment notes](deploy/README.md) for the outstanding integration gates.
+Ambiguous sends remain unknown and are never blindly resent. Existing delivery
+receipts, directory exclusions, freshness guards, weekly boundaries and deadline
+state must be retained during deployment. See [deployment notes](deploy/README.md).

@@ -1,0 +1,38 @@
+{
+  "application_id": "7000000000000000006",
+  "bot_user_id": null,
+  "channel_id": "7000000000000000005",
+  "deadline_reminders": {
+    "enabled": false
+  },
+  "enabled": false,
+  "guild_id": "7000000000000000004",
+  "mentions": {
+    "assignment_mode": "inline",
+    "enabled": false
+  },
+  "presence": {
+    "enabled": true
+  },
+  "projects_channel_id": "7000000000000000007",
+  "sheet_sync": {
+    "enabled": false
+  },
+  "source_revision": "4d9c59464ef6b3b022604b34d58131394c97f340be58f519dbcffe49bb91efa7",
+  "targets_verified": false,
+  "urgent_alerts": {
+    "enabled": false
+  },
+  "weekly": {
+    "channel_id": "7000000000000000005",
+    "enabled": false,
+    "guild_id": "7000000000000000004",
+    "hour": 12,
+    "max_delay_seconds": 300,
+    "minute": 0,
+    "project_url": "https://github.com/orgs/example-org/projects/3",
+    "schema_version": 1,
+    "timezone": "Asia/Tokyo",
+    "weekday": "Wednesday"
+  }
+}

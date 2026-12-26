@@ -36,6 +36,7 @@ class Policy:
     guild_id: str
     general_channel_id: str
     general_channel_name: str
+    issue_field_id: str | None = None
 
     def __post_init__(self):
         parsed = urlsplit(self.project_url)
@@ -55,7 +56,13 @@ class Policy:
         field = matches[0]
         if field.get('__typename') != 'ProjectV2SingleSelectField' or field.get('name') != 'Priority':
             raise ValueError('Priority definition mismatch')
-        options = [o for o in field.get('options', []) if o.get('name') == 'Urgent']
+        definition = field
+        if self.issue_field_id is not None:
+            definition = project.get('issue_field') or {}
+            if (definition.get('__typename') != 'IssueFieldSingleSelect'
+                    or definition.get('id') != self.issue_field_id or definition.get('name') != 'Priority'):
+                raise ValueError('Linked Issue Priority definition mismatch')
+        options = [o for o in definition.get('options', []) if o.get('name') == 'Urgent']
         if len(options) != 1 or options[0].get('id') != self.urgent_option_id:
             raise ValueError('Urgent option unverified')
 
@@ -75,6 +82,7 @@ class CreationWitness:
     created_at: str
     priority_field_id: str
     initial_option_id: str
+    issue_field_id: str | None = None
 
 
 def validate_snapshot(snapshot, policy):
@@ -94,6 +102,15 @@ def currently_urgent(item, policy):
         return False
     fields = item.get('fields', {})
     value = fields.get(policy.priority_field_id)
+    if policy.issue_field_id is not None:
+        if (not isinstance(value, dict) or value.get('__typename') != 'ProjectV2ItemIssueFieldValue'
+                or (value.get('field') or {}).get('id') != policy.priority_field_id):
+            return False
+        nested = value.get('issueFieldValue') or {}
+        return (nested.get('__typename') == 'IssueFieldSingleSelectValue'
+                and (nested.get('field') or {}).get('id') == policy.issue_field_id
+                and nested.get('optionId') == policy.urgent_option_id
+                and nested.get('name') == 'Urgent' and nested.get('value') == 'Urgent')
     return (isinstance(value, dict) and value.get('__typename') == 'ProjectV2ItemFieldSingleSelectValue'
             and (value.get('field') or {}).get('id') == policy.priority_field_id
             and value.get('optionId') == policy.urgent_option_id and value.get('name') == 'Urgent')
@@ -108,12 +125,13 @@ def safe_title(value):
 def render(item, key, policy):
     parsed = urlsplit(item.get('url', ''))
     owner = urlsplit(policy.project_url).path.split('/')[2]
-    if (parsed.scheme != 'https' or parsed.netloc != 'github.com' or parsed.query or parsed.fragment
+    draft = item.get('kind') == 'DraftIssue' and item.get('url') == policy.project_url
+    if not draft and (parsed.scheme != 'https' or parsed.netloc != 'github.com' or parsed.query or parsed.fragment
             or not re.fullmatch('/' + re.escape(owner) + r'/[A-Za-z0-9_.-]+/(issues|pull)/[1-9][0-9]*', parsed.path)):
         raise ValueError('Unverified Issue link')
     return {'content': ALERT_TEXT, 'allowed_mentions': dict(MENTIONS),
             'embeds': [{'title': '🚨 緊急のタスクが追加されました',
-                        'description': safe_title(item['title']), 'url': item['url'],
+                        'description': safe_title(item['title']), 'url': policy.project_url if draft else item['url'],
                         'color': 0xE74C3C, 'footer': {'text': 'Urgent · ' + key[:16]}}]}
 
 
@@ -161,6 +179,7 @@ class Ledger:
                         eligible = (proof.project_id == policy.project_id and proof.content_id == item['content_id']
                             and proof.priority_field_id == policy.priority_field_id
                             and proof.initial_option_id == policy.urgent_option_id
+                            and proof.issue_field_id == policy.issue_field_id
                             and timestamp(row[0]) < timestamp(proof.created_at) <= now.astimezone(UTC)
                             and timestamp(item['created_at']) == timestamp(proof.created_at)
                             and currently_urgent(item, policy)

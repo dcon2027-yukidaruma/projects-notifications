@@ -24,12 +24,12 @@ class RuntimeTests(unittest.TestCase):
                       {'enabled': True, 'channel_id': '700000000000000018', 'targets_verified': False}):
             with self.assertRaises(ValueError): runtime.options({'deadline_reminders': value, 'bot_user_id': d.APPLICATION})
     def test_candidate_transport_and_composition(self):
-        candidate_root = Path(os.environ.get('DCON_DEADLINE_CANDIDATE_ROOT', str(ROOT / 'deadline-candidate')))
-        plan_path = candidate_root / 'plan.json'
+        candidate_root = ROOT.parent.parent
+        plan_path = candidate_root / 'MANIFEST.sha256.json'
         if not plan_path.exists():
-            self.skipTest('Current production runtime snapshot is not yet imported')
+            self.fail('Build prepare_deadline_candidate.py before runtime integration tests')
         plan = json.loads(plan_path.read_text())
-        path = candidate_root / 'releases' / plan['runtime_revision'] / 'entrypoint.py'
+        path = candidate_root / 'runtime/entrypoint.py'
         spec = importlib.util.spec_from_file_location('deadline_candidate_entrypoint', path)
         entry = importlib.util.module_from_spec(spec); spec.loader.exec_module(entry)
         fixture = fixtures.GatewayTests(); fixture.setUp()

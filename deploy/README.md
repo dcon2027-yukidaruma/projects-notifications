@@ -4,10 +4,11 @@ This repository is not a replacement for an unverified production runtime. Keep
 current releases, configuration, credentials, exclusions, activation boundaries
 and all delivery receipts intact while preparing integration.
 
-1. Use an existing authorized connection and read the current service, source and
-   runtime manifests. Obtain the current runtime files without reading or exporting
-   secrets. Import its code and tests after replacing real deployment identifiers
-   with explicit private configuration. Keep its repository-scoped comment fix.
+1. Use an existing authorized connection and verify the current service, source
+   and runtime manifests against the private release plan. The current runtime
+   code and tests have been imported here with synthetic identifiers. Deployment
+   must use a separately verified private candidate with the actual mapping;
+   these example pins must never replace production pins or configuration.
 2. Compare that runtime with this core. Preserve ordinary notifications, weekly
    summaries, deadline scheduling, directory synchronization and exclusions.
    Synthetic identifiers in this source snapshot are examples, not live targets.
@@ -20,9 +21,11 @@ and all delivery receipts intact while preparing integration.
 5. Verify the existing bot application/user, guild, general channel and effective
    VIEW_CHANNEL, SEND_MESSAGES, EMBED_LINKS and MENTION_EVERYONE permissions.
    Do not grant additional permissions without the required authorization.
-6. Extend only the dedicated alert route in the existing pinned transport.
+6. Retain the dedicated alert route in the integrated pinned transport.
    A general message, external title, field value or forged payload flag must not
    gain everyone permission. Keep all other routes' mention restrictions.
+   The current composition deliberately supplies no creation producer: keep
+   `urgent_alerts` set to `{"enabled":false}`. JSON cannot create authority.
 7. Run source/runtime/weekly/urgent regression tests through the actual launcher
    and run its live connection check with POST disabled. Test unknown receipts,
    concurrent workers, re-additions, initialization and priority edits offline.

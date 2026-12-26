@@ -172,6 +172,42 @@ class Alerts(unittest.TestCase):
             finally: ledger.close()
         with ThreadPoolExecutor(max_workers=2) as pool: self.assertEqual(sum(pool.map(run, range(2))), 1)
         self.assertEqual(len(self.discord.posts), 1)
+    def native(self):
+        policy=replace(POLICY,issue_field_id='fixture-issue-field')
+        value=task();value['fields'][POLICY.priority_field_id]={
+            '__typename':'ProjectV2ItemIssueFieldValue','field':{'id':POLICY.priority_field_id},
+            'issueFieldValue':{'__typename':'IssueFieldSingleSelectValue','name':'Urgent','value':'Urgent',
+                'optionId':POLICY.urgent_option_id,'field':{'id':policy.issue_field_id}}}
+        meta=metadata();meta['fields']['nodes'][0]['options']=[]
+        meta['issue_field']={'__typename':'IssueFieldSingleSelect','id':policy.issue_field_id,'name':'Priority',
+                             'options':[{'id':POLICY.urgent_option_id,'name':'Urgent'}]}
+        return policy,value,meta
+    def test_native_issue_priority_is_structured_even_if_project_options_empty(self):
+        policy,value,meta=self.native();policy.validate_metadata(meta)
+        self.assertTrue(u.currently_urgent(value,policy))
+    def test_native_wrong_issue_field_namespace_or_option_is_rejected(self):
+        policy,value,meta=self.native()
+        value['fields'][POLICY.priority_field_id]['issueFieldValue']['field']['id']='other-field'
+        self.assertFalse(u.currently_urgent(value,policy))
+        meta['issue_field']['id']='other-field'
+        with self.assertRaises(ValueError):policy.validate_metadata(meta)
+    def test_native_value_not_current_title_or_body_is_authority(self):
+        policy,value,meta=self.native();value['title']='Priority Urgent @everyone'
+        value['fields']={};self.assertFalse(u.currently_urgent(value,policy))
+    def test_native_current_urgent_without_native_creation_witness_does_not_alert(self):
+        policy,value,meta=self.native()
+        self.ledger.observe(snapshot(value),[witness(value)],policy,NOW+timedelta(seconds=2))
+        self.assertEqual(self.ledger.db.execute('SELECT COUNT(*) FROM urgent_deliveries').fetchone()[0],0)
+    def test_native_verified_creation_witness_can_deliver_once_with_mocks(self):
+        policy,value,meta=self.native();proof=witness(value,issue_field_id=policy.issue_field_id)
+        self.ledger.observe(snapshot(value),[proof],policy,NOW+timedelta(seconds=2))
+        gateway=u.Gateway(policy,self.discord)
+        result=self.ledger.deliver(policy,gateway,lambda:snapshot(value),lambda:meta,NOW+timedelta(seconds=3))
+        self.assertEqual(result['sent'],1)
+        self.assertEqual(self.ledger.deliver(policy,gateway,lambda:snapshot(value),lambda:meta,NOW)['sent'],0)
+    def test_draft_uses_only_pinned_project_link(self):
+        value=task();value['kind']='DraftIssue';value['url']=POLICY.project_url
+        self.assertEqual(u.render(value,'key',POLICY)['embeds'][0]['url'],POLICY.project_url)
 
 
 if __name__ == '__main__': unittest.main()

@@ -202,7 +202,7 @@ class MentionRuntimeTests(unittest.TestCase):
             pinned('GET', f'/guilds/{GUILD_ID}/members/700000000000000001')
 
     @unittest.skipUnless(LAUNCHER.exists(), 'VM launcher source unavailable')
-    def test_actual_launcher_run_with_explicit_composition_contract_and_only_fake_io(self):
+    def test_actual_launcher_rejects_legacy_general_companion_and_preserves_change_with_fake_io(self):
         spec = importlib.util.spec_from_file_location('fixture_composed_launcher', LAUNCHER)
         module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
         original = module.PinnedDiscord
@@ -243,12 +243,14 @@ class MentionRuntimeTests(unittest.TestCase):
         with patch.object(module, 'PinnedDiscord', RecipientAwareFixture), patch.object(Path, 'home', return_value=self.base_path), patch.object(module, 'emit'):
             code = module.main(['--config', str(config), '--run'], env={'GITHUB_READ_TOKEN': 'fake', 'DISCORD_BOT_TOKEN': 'fake'},
                 loader=lambda root: (proxy, SimpleNamespace(render=self.render), SimpleNamespace(Ledger=self.Ledger)),
-                lock=fake_lock, discord_request=http, stop=threading.Event(), install_signals=False)
+                lock=fake_lock, discord_request=http, stop=threading.Event(), install_signals=False,
+                urgent_setup=lambda worker, *args, **kwargs: worker)
         self.assertEqual(code, 0)
         self.assertEqual(reports[0]['mentions']['sent'], 0)
         self.assertEqual(reports[1]['changes_sent'], 1)
-        self.assertEqual(reports[1]['mentions']['sent'], 1)
-        self.assertEqual([p['allowed_mentions']['users'] for p in http.posts if p['allowed_mentions']['users']], [['700000000000000001']])
+        self.assertEqual(reports[1]['mentions']['sent'], 0)
+        self.assertEqual(reports[1]['mentions']['unknown'], 1)
+        self.assertFalse(any(p['allowed_mentions']['users'] for p in http.posts))
 
 
 if __name__ == '__main__':
