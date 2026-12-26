@@ -83,7 +83,11 @@ class Releases(unittest.TestCase):
             self.dep.base / "source-current": old,
         }
         self.config = {
-            "source_revision": "old",
+            "source_revision": r.digest(
+                json.dumps(
+                    r.read(old / "MANIFEST.sha256.json"), sort_keys=True, separators=(",", ":")
+                ).encode()
+            ),
             "weekly": {"enabled": True},
             "mentions": {"enabled": True},
             "channel_id": "kept-private-channel",

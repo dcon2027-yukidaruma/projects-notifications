@@ -14,10 +14,11 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def call(args, env):
+def call(args, env, fatal=True):
     result = subprocess.run([sys.executable, *args], cwd=ROOT, env=env)
-    if result.returncode:
+    if fatal and result.returncode:
         raise SystemExit(result.returncode)
+    return result.returncode
 
 
 def main(category):
@@ -40,8 +41,9 @@ def main(category):
     commands.append(
         ["-m", "unittest", "discover", "-s", "tests/" + category, "-p", "test_*.py", "-q"]
     )
+    failed = False
     for command in commands:
-        call(["-m", "coverage", "run", *command], env)
+        failed = bool(call(["-m", "coverage", "run", *command], env, fatal=False)) or failed
     call(["-m", "coverage", "combine", "--keep"], env)
     call(["-m", "coverage", "json", "-o", "coverage-" + category + ".json"], env)
     call(["-m", "coverage", "xml", "-o", "coverage-" + category + ".xml"], env)
@@ -64,6 +66,8 @@ def main(category):
         ),
         flush=True,
     )
+    if failed:
+        raise SystemExit("Category tests failed; measured report retained for diagnosis")
     if percent < 80:
         raise SystemExit("Independent category line coverage below 80%")
 

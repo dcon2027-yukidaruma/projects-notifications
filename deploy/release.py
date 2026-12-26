@@ -234,12 +234,20 @@ class Deployment:
 
     def snapshot(self):
         config = self.private / "config.json"
+        source_revision = None
         pointers = {
             name: str(self.host.pointer(self.base / name)) for name in ("current", "source-current")
         }
-        for target in pointers.values():
+        manifests = {}
+        for pointer, target in pointers.items():
             require(Path(target).is_relative_to(self.base.resolve()), "live_release_outside_layout")
+            manifests[pointer] = digest((Path(target) / "MANIFEST.sha256.json").read_bytes())
             manifest = read(Path(target) / "MANIFEST.sha256.json")
+            revision = digest(json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode())
+            if re.fullmatch(r"[0-9a-f]{64}", Path(target).name):
+                require(revision == Path(target).name, "legacy_release_manifest_changed")
+            if pointer == "source-current":
+                source_revision = revision
             for name, expected in manifest.items():
                 path = Path(target) / name
                 require(
@@ -248,10 +256,12 @@ class Deployment:
                     and digest(path.read_bytes()) == expected,
                     "live_source_modified",
                 )
+        require(read(config)["source_revision"] == source_revision, "live_source_revision_mismatch")
         return {
             "pointers": pointers,
             "config_sha256": digest(config.read_bytes()),
             "dropin_sha256": digest(self.dropin.read_bytes()) if self.dropin.exists() else None,
+            "manifest_sha256": manifests,
         }
 
     def prepare(self, release, operation, activation=None):
