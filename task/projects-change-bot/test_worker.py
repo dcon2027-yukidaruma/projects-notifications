@@ -27,6 +27,20 @@ UTC = timezone.utc
 NOON = datetime(2026, 11, 4, 3, tzinfo=UTC)
 
 
+def graph_response(payload):
+    if "repository(owner:" in payload["query"]:
+        variables = payload["variables"]
+        return {
+            "data": {
+                "repository": {
+                    "nameWithOwner": variables["owner"] + "/" + variables["repo"],
+                    "issues": {"totalCount": 0, "nodes": [], "pageInfo": {"hasNextPage": False}},
+                }
+            }
+        }
+    return page()
+
+
 class FakeHTTP:
     def __init__(self):
         self.calls = []
@@ -261,7 +275,7 @@ class WorkerTests(unittest.TestCase):
 
         def github(payload):
             requests.append(payload)
-            return page()
+            return graph_response(payload)
 
         worker = build_worker(
             settings,
@@ -275,7 +289,7 @@ class WorkerTests(unittest.TestCase):
             self.assertEqual(result["poll"], "ok")
             self.assertEqual(result["weekly"], "not_ready")
             self.assertEqual(self.http.posts, [])
-            self.assertEqual(len(requests), 2)
+            self.assertEqual(len(requests), 4)
             self.assertTrue(all(p["query"].startswith("query(") for p in requests))
             self.assertNotIn("placeholder-discord", repr(settings))
             self.assertNotIn("placeholder-github", repr(settings))

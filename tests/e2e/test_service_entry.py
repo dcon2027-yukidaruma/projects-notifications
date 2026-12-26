@@ -465,3 +465,56 @@ class ServiceEntry(unittest.TestCase):
         self.assertEqual(world.launch(), 2, world.output)
         self.assertIn("private_release_configuration_invalid", world.output)
         self.assertEqual(len(world.calls), count)
+
+    def test_reverse_scope_restores_old_items_without_urgent_and_detects_later_new_item(self):
+        world = self.world()
+
+        def rediscover(w):
+            w.scope_pages = True
+            for n in range(10, 18):
+                w.add(n, True, old=True)
+                w.hidden_items.add(n)
+            w.items[17]["isArchived"] = True
+
+        def indexed(w):
+            w.hidden_items.clear()
+
+        def fresh(w):
+            w.add(20, True)
+            w.hidden_items.add(20)
+
+        self.assertEqual(world.run([rediscover, indexed, fresh], self.driver), 0, world.output)
+        urgent = [p for path, p in world.posts if p.get("content") == "@everyone"]
+        self.assertEqual(len(urgent), 1, world.output)
+        self.assertIn("Task 20", urgent[0]["embeds"][0]["description"])
+        progress = [
+            p
+            for path, p in world.posts
+            if path == "/channels/" + world.app.PROJECTS_CHANNEL + "/messages"
+        ]
+        self.assertEqual(len(progress), 9, world.output)
+        self.assertTrue(any("nodes(ids:$ids)" in query for query in world.graph_queries))
+
+    def test_reverse_scope_partial_or_wrong_direct_identity_keeps_baseline_until_recovery(self):
+        for fault in ("reverse_partial", "direct_wrong_project"):
+            with self.subTest(fault=fault):
+                world = self.world()
+
+                def fail(w):
+                    w.add(2, True, old=True)
+                    w.hidden_items.add(2)
+                    w.fault = fault
+
+                def recover(w):
+                    w.fault = None
+
+                self.assertEqual(world.run([fail, recover], self.driver), 0, world.output)
+                self.assertIn('"poll": "failed"', world.output)
+                self.assertFalse(any(p.get("content") == "@everyone" for path, p in world.posts))
+                self.assertEqual(
+                    sum(
+                        path == "/channels/" + world.app.PROJECTS_CHANNEL + "/messages"
+                        for path, p in world.posts
+                    ),
+                    1,
+                )

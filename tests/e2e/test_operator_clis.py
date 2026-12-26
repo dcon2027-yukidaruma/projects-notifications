@@ -23,7 +23,7 @@ class OperatorClis(unittest.TestCase):
         bindir.mkdir()
         stub = bindir / "gh"
         stub.write_text(
-            '#!/usr/bin/env python3\nimport os,sys\nfrom pathlib import Path\nsys.stdin.read()\nsys.stdout.write(Path(os.environ["FAKE_GRAPHQL_RESPONSE"]).read_text())\n',
+            '#!/usr/bin/env python3\nimport os,sys,json\nfrom pathlib import Path\np=json.load(sys.stdin)\ns=json.loads(Path(os.environ["FAKE_GRAPHQL_RESPONSE"]).read_text())\nif "repository(owner:" in p["query"] and not s.get("errors"):\n s={"data":{"repository":{"nameWithOwner":p["variables"]["owner"]+"/"+p["variables"]["repo"],"issues":{"totalCount":0,"nodes":[],"pageInfo":{"hasNextPage":False}}}}}\nprint(json.dumps(s))\n',
             encoding="utf-8",
         )
         stub.chmod(0o700)

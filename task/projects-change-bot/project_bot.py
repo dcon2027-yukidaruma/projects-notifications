@@ -45,8 +45,8 @@ QUERY = """query($cursor:String){organization(login:"example-org"){
  }}}}}}}"""
 
 
-def gh_graphql(variables):
-    payload = json.dumps({"query": QUERY, "variables": variables})
+def gh_request(operation):
+    payload = json.dumps(operation)
     result = subprocess.run(
         ["gh", "api", "graphql", "--input", "-"],
         input=payload,
@@ -63,6 +63,13 @@ def gh_graphql(variables):
     return data
 
 
+def gh_graphql(variables):
+    return gh_request({"query": QUERY, "variables": variables})
+
+
+gh_graphql.request = gh_request
+
+
 def check_connections(value):
     if isinstance(value, dict):
         if value.get("pageInfo", {}).get("hasNextPage"):
@@ -73,6 +80,46 @@ def check_connections(value):
     elif isinstance(value, list):
         for child in value:
             check_connections(child)
+
+
+def merge_item(items, project, item):
+    check_connections(item)
+    content = item["content"]
+    if not content or content["__typename"] not in ("Issue", "PullRequest", "DraftIssue"):
+        raise ValueError("Inaccessible item content; snapshot rejected")
+    item_id = item["id"]
+    if item_id in items:
+        raise ValueError("Duplicate item across pages")
+    fields = {}
+    for field in item["fieldValues"]["nodes"]:
+        if "field" in field and field.get("__typename") != "ProjectV2ItemIssueFieldValue":
+            fields[field["field"]["id"]] = field
+    items[item_id] = {
+        "id": item_id,
+        "title": content["title"],
+        "url": content.get("url", PROJECT_URL),
+        "kind": content["__typename"],
+        "archived": item["isArchived"],
+        "state": content.get("state"),
+        "milestone": content.get("milestone"),
+        "assignees": sorted(x["login"] for x in content["assignees"]["nodes"]),
+        "labels": sorted(x["name"] for x in content.get("labels", {"nodes": []})["nodes"]),
+        "fields": fields,
+    }
+    reference = display_metadata(project, item, content)
+    if reference is not None:
+        items[item_id]["_display"] = reference
+    if item.get("createdAt") and content.get("createdAt"):
+        items[item_id].setdefault("_display", {})["urgent_creation"] = {
+            "content_id": content["id"],
+            "content_created_at": content["createdAt"],
+            "project_created_at": item["createdAt"],
+            "native_fields": {
+                f["field"]["id"]: f
+                for f in item["fieldValues"]["nodes"]
+                if f.get("__typename") == "ProjectV2ItemIssueFieldValue" and "field" in f
+            },
+        }
 
 
 def collect(api=gh_graphql):
@@ -91,43 +138,7 @@ def collect(api=gh_graphql):
             raise ValueError("Project changed during pagination")
         expected = total
         for item in connection["nodes"]:
-            check_connections(item)
-            content = item["content"]
-            if not content or content["__typename"] not in ("Issue", "PullRequest", "DraftIssue"):
-                raise ValueError("Inaccessible item content; snapshot rejected")
-            item_id = item["id"]
-            if item_id in items:
-                raise ValueError("Duplicate item across pages")
-            fields = {}
-            for field in item["fieldValues"]["nodes"]:
-                if "field" in field and field.get("__typename") != "ProjectV2ItemIssueFieldValue":
-                    fields[field["field"]["id"]] = field
-            items[item_id] = {
-                "id": item_id,
-                "title": content["title"],
-                "url": content.get("url", PROJECT_URL),
-                "kind": content["__typename"],
-                "archived": item["isArchived"],
-                "state": content.get("state"),
-                "milestone": content.get("milestone"),
-                "assignees": sorted(x["login"] for x in content["assignees"]["nodes"]),
-                "labels": sorted(x["name"] for x in content.get("labels", {"nodes": []})["nodes"]),
-                "fields": fields,
-            }
-            reference = display_metadata(project, item, content)
-            if reference is not None:
-                items[item_id]["_display"] = reference
-            if item.get("createdAt") and content.get("createdAt"):
-                items[item_id].setdefault("_display", {})["urgent_creation"] = {
-                    "content_id": content["id"],
-                    "content_created_at": content["createdAt"],
-                    "project_created_at": item["createdAt"],
-                    "native_fields": {
-                        f["field"]["id"]: f
-                        for f in item["fieldValues"]["nodes"]
-                        if f.get("__typename") == "ProjectV2ItemIssueFieldValue" and "field" in f
-                    },
-                }
+            merge_item(items, project, item)
 
         page = connection["pageInfo"]
         if not page["hasNextPage"]:
@@ -138,6 +149,11 @@ def collect(api=gh_graphql):
         seen_cursors.add(cursor)
     if len(items) != expected:
         raise ValueError("Incomplete item collection")
+    if callable(getattr(api, "request", None)):
+        from scope_reconcile import get_reverse_items
+
+        for item in get_reverse_items(api.request, QUERY, PROJECT_ID, PROJECT_URL, items):
+            merge_item(items, project, item)
     return {"schema_version": 1, "project_id": PROJECT_ID, "items": items}
 
 
