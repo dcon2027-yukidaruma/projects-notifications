@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from datetime import timedelta
+from types import SimpleNamespace
 from tests.support import World, Clock
 
 
@@ -365,3 +366,34 @@ class ServiceEntry(unittest.TestCase):
                         for path, p in world.posts
                     )
                 )
+
+    def test_retained_witness_mode_requires_authenticated_creation_source(self):
+        world = self.world()
+        world.urgent_mode = "witness"
+        self.assertEqual(world.run([lambda w: w.add(2, True)]), 0, world.output)
+        self.assertIn("creation_source_unavailable", world.output)
+        self.assertFalse(any(p.get("content") == "@everyone" for path, p in world.posts))
+
+    def test_retained_witness_mode_full_entrypoint_consumes_initial_proof_once(self):
+        world = self.world()
+        world.urgent_mode = "witness"
+        world.creation_source = SimpleNamespace(
+            collect=lambda snapshot, now: [
+                world.urgent_alerts.CreationWitness(**record)
+                for record in world.creation_records.values()
+            ]
+        )
+        self.assertEqual(world.run([lambda w: w.add(2, True), lambda w: None]), 0, world.output)
+        self.assertEqual(
+            sum(p.get("content") == "@everyone" for path, p in world.posts), 1, world.output
+        )
+
+    def test_retained_witness_mode_rejects_untyped_or_unverifiable_proof(self):
+        world = self.world()
+        world.urgent_mode = "witness"
+        world.creation_source = SimpleNamespace(
+            collect=lambda snapshot, now: [{"untrusted": "event"}]
+        )
+        self.assertEqual(world.run([lambda w: w.add(2, True)]), 0, world.output)
+        self.assertIn("creation_read_unverified", world.output)
+        self.assertFalse(any(p.get("content") == "@everyone" for path, p in world.posts))

@@ -132,6 +132,9 @@ class World:
         self.items, self.documents = {}, {}
         self.comments = {}
         self.fault = None
+        self.urgent_mode = "new_task_event"
+        self.creation_source = None
+        self.creation_records = {}
         self.presence_enabled = False
         self.gateway_mode = "ready"
         self.gateway_connections = 0
@@ -211,6 +214,8 @@ class World:
                 "urgent_option_id": self.urgent,
             },
         }
+        if self.urgent_mode == "witness":
+            self.config["urgent_alerts"].pop("mode")
         if not initialize:
             self.config = json.loads(
                 Path(config_path or self.private / "config.json").read_text(encoding="utf-8")
@@ -331,6 +336,18 @@ class World:
             "body_text": "",
             "comments": 0,
         }
+        # Immutable fake transaction event, captured at creation, never derived
+        # from a later collection's edited Priority value.
+        self.creation_records[number] = {
+            "event_id": "fixture-create-" + str(number),
+            "project_id": p.PROJECT_ID,
+            "item_id": self.items[number]["id"],
+            "content_id": content["id"],
+            "created_at": created.isoformat(),
+            "priority_field_id": self.priority_field,
+            "initial_option_id": self.urgent if urgent else "normal",
+            "issue_field_id": self.issue_field,
+        }
 
     def graph(self, query):
         project = self.metadata()
@@ -367,6 +384,8 @@ class World:
                     },
                 }
             }
+        if "node(id:$project)" in query:
+            return {"data": {"node": project}}
         return {"data": {"organization": {"projectV2": project}}}
 
     def api(self, request, timeout=None):
@@ -606,6 +625,15 @@ class World:
                 return modules
 
             with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+
+                def urgent_setup(*args, **kwargs):
+                    return self.app.configure_urgent(
+                        *args,
+                        **kwargs,
+                        creation_source=self.creation_source,
+                        clock=lambda: Clock.value,
+                    )
+
                 code = launcher.main(
                     [
                         "--private-bindings",
@@ -620,6 +648,7 @@ class World:
                     env={"GITHUB_READ_TOKEN": "fake", "DISCORD_BOT_TOKEN": "fake"},
                     stop=Stop(self, list(actions)),
                     install_signals=False,
+                    urgent_setup=urgent_setup,
                 )
         self.output = output.getvalue()
         self.exit = code
