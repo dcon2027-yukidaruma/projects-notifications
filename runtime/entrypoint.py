@@ -15,7 +15,7 @@ import threading
 import urllib.request
 from datetime import datetime, timezone
 
-REVISION = "52e5e241dbdd6ed786497459adb062d4c5de458d179bea8c65f107435b151a5f"
+REVISION = "84286e1750dbba50da050bf2cf066737453b0e4da29e8e3efc0c1f0a143cb37e"
 APPLICATION = "7000000000000000006"
 GUILD = "7000000000000000004"
 CHANNEL = "7000000000000000005"

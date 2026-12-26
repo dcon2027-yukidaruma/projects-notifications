@@ -78,6 +78,9 @@ class PrivateBindings(unittest.TestCase):
             import project_bot
 
             self.assertIn(self.values["example-org"], project_bot.PROJECT_URL)
+            import scope_reconcile
+
+            self.assertEqual(scope_reconcile.REPOSITORY, self.values["example-repo"])
 
     def test_finder_does_not_transform_stdlib_or_unknown_module(self):
         finder = bindings.Finder({}, self.values)

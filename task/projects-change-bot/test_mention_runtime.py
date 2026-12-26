@@ -15,8 +15,8 @@ from mention_exclusions import ExclusionPolicy
 from mention_runtime import attach_mentions
 from project_bot import CHANNEL_ID, GUILD_ID, Journal
 from test_mention_adapter import ALICE, BOB, NOW, URL, API_PATH, mention
-from test_project_bot import item, snapshot, page
-from test_worker import FakeHTTP, WEEKLY_PATH
+from test_project_bot import item, snapshot
+from test_worker import FakeHTTP, WEEKLY_PATH, graph_response
 import worker as worker_module
 from worker import Worker, SharedDiscordGateway
 
@@ -312,9 +312,7 @@ class MentionRuntimeTests(unittest.TestCase):
         reports = []
 
         def build(settings, **kwargs):
-            base = worker_module.build_worker(
-                settings, github_request=lambda payload: page(), **kwargs
-            )
+            base = worker_module.build_worker(settings, github_request=graph_response, **kwargs)
             return attach_mentions(
                 base,
                 self.base_path / "launcher-mentions.db",

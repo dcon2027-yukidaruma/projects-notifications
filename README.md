@@ -39,6 +39,22 @@ for the one-time VM bootstrap and safe repeat updates.
 
 ## Urgent alerts
 
+The ordinary collector reconciles the Project index with reverse Project
+memberships of Issues in the approved repository. The repository slug uses the
+same private binding as the comment collector. It exhausts both Issue pages and
+each Issue's membership pages, includes open/closed and archived membership, and
+directly retrieves missing items with the canonical field selection. Project,
+Issue and archive identities must agree. Counts, duplicate identities, cursor
+loops, partial errors or changes between two complete reads hold the entire poll.
+This supplements the index for approved-repository Issues; other repositories,
+Pull Requests and Draft Issues still depend on the Project index.
+
+Rediscovery does not override existing Urgent first-observation and creation-age
+guards. Existing receipt databases and restored baselines must survive bootstrap;
+recovery ledgers or private recovery payloads are never shipped in this public
+repository. See GitHub's [Issue projectItems reference](https://docs.github.com/en/graphql/reference/issues#issue)
+for the paginated reverse-membership API and archived-item option.
+
 The actual launcher supports `mode: new_task_event`. At the instant the ordinary
 bot generates a new task-added event, its same stable snapshot determines whether
 native Priority is Urgent. That decision and the normal event commit together.

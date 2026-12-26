@@ -1,8 +1,8 @@
 {
   "bindings.schema.json": "9437c532b7231826bea5a9729e601d7a14b1a82893d51dedd811aeb9fdfb6965",
-  "config.example.json": "18ecfdb7c9d90e4909d9cd07b5f63f385de990107731cd8d9bb9eccb996dcc68",
+  "config.example.json": "808cae7a9d0d0ce4e4882437deb729d379dbdf0eccf27b4769d13d4ebcea1351",
   "dcon-projects.service.in": "b850f49dd75341da6e3d0f0c262f356816f82e71897ea64366948c970489d3d6",
-  "entrypoint.py": "1b93c9752aa9524af4e2eba870d5db9cf58a7def0439408283a41227a5cd8606",
+  "entrypoint.py": "2703698739000f80d3996d9a1119728fbb5eebc0e228659edf2aec8b46456fbb",
   "inline_assignments.py": "2ab32a6af81a04b53f138d2d7d988caaa240e920264ee6a29118a571e326c1a2",
   "launch.py": "546d6f1638033a343b4151bc0a436a5daa1f52fbc6cde0f3409632b10c459aec",
   "presence.py": "f04e7c5389d70c4cc39599ca351394dac9518037fde620f9bb0d1e1908b996c0",

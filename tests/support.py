@@ -130,6 +130,9 @@ class World:
         save(self.private / "bindings.json", {"version": 1, "replacements": self.bindings})
         self.posts, self.calls = [], []
         self.items, self.documents = {}, {}
+        self.hidden_items = set()
+        self.scope_pages = False
+        self.graph_queries = []
         self.comments = {}
         self.fault = None
         self.overwrites = []
@@ -350,12 +353,104 @@ class World:
             "issue_field_id": self.issue_field,
         }
 
-    def graph(self, query):
+    def graph(self, query, variables=None):
+        self.graph_queries.append(query)
+        variables = variables or {}
         project = self.metadata()
+        identity = {"id": project["id"], "url": project["url"]}
+
+        def membership(number):
+            value = self.items[number]
+            return {"id": value["id"], "isArchived": value["isArchived"], "project": identity}
+
+        if "repository(owner:" in query:
+            if self.fault == "reverse_partial":
+                return {"errors": [{"message": "fake reverse partial"}]}
+            issues = []
+            for number, value in self.items.items():
+                content = value["content"]
+                if content.get("__typename") != "Issue":
+                    continue
+                members = [membership(number)]
+                if self.scope_pages and number in self.hidden_items:
+                    members = [
+                        {
+                            "id": "OTHER_" + str(number),
+                            "isArchived": False,
+                            "project": {
+                                "id": "OTHER_PROJECT",
+                                "url": "https://github.com/orgs/test-org/projects/9",
+                            },
+                        }
+                    ]
+                issues.append(
+                    {
+                        "id": content["id"],
+                        "url": content["url"],
+                        "projectItems": {
+                            "totalCount": 2
+                            if self.scope_pages and number in self.hidden_items
+                            else 1,
+                            "nodes": members,
+                            "pageInfo": {
+                                "hasNextPage": bool(
+                                    self.scope_pages and number in self.hidden_items
+                                ),
+                                "endCursor": "membership-1",
+                            },
+                        },
+                    }
+                )
+            offset = int(variables.get("cursor") or 0)
+            size = 1 if self.scope_pages else max(1, len(issues))
+            nodes = issues[offset : offset + size]
+            return {
+                "data": {
+                    "repository": {
+                        "nameWithOwner": self.project_bot.PROJECT_URL.split("/")[4] + "/test-repo",
+                        "issues": {
+                            "totalCount": len(issues),
+                            "nodes": nodes,
+                            "pageInfo": {
+                                "hasNextPage": offset + size < len(issues),
+                                "endCursor": str(offset + size),
+                            },
+                        },
+                    }
+                }
+            }
+        if "projectItems(first:100,after:" in query:
+            number = next(
+                n for n, v in self.items.items() if v["content"]["id"] == variables["issue"]
+            )
+            content = self.items[number]["content"]
+            return {
+                "data": {
+                    "node": {
+                        "id": content["id"],
+                        "url": content["url"],
+                        "projectItems": {
+                            "totalCount": 2,
+                            "nodes": [membership(number)],
+                            "pageInfo": {"hasNextPage": False, "endCursor": None},
+                        },
+                    }
+                }
+            }
+        if "nodes(ids:$ids)" in query:
+            nodes = [
+                dict(copy.deepcopy(value), project=identity)
+                for value in self.items.values()
+                if value["id"] in variables["ids"]
+            ]
+            if self.fault == "direct_wrong_project":
+                nodes[0]["project"] = {"id": "OTHER", "url": identity["url"]}
+            return {"data": {"nodes": nodes}}
+        listed = [value for number, value in self.items.items() if number not in self.hidden_items]
         project["items"] = {
-            "totalCount": len(self.items),
+            "totalCount": len(listed),
             "pageInfo": {"hasNextPage": False, "endCursor": None},
-            "nodes": copy.deepcopy(list(self.items.values())),
+            "nodes": copy.deepcopy(listed),
         }
         if self.fault == "wrong_project":
             project["id"] = "wrong"
@@ -401,7 +496,7 @@ class World:
         )
         self.calls.append((method, url))
         if "api.github.com/graphql" in url:
-            result = self.graph(data["query"])
+            result = self.graph(data["query"], data.get("variables"))
         elif "api.github.com/users/" in url:
             login = url.rsplit("/", 1)[-1]
             result = {"id": 123, "login": login}
