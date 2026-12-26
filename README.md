@@ -3,7 +3,7 @@
 Python service components for GitHub Projects notifications, weekly summaries,
 directory-based mentions, deadline reminders and creation-only Urgent alerts.
 
-This private repository uses synthetic deployment identifiers and fixtures. It
+This repository uses synthetic deployment identifiers and fixtures. It
 contains the reviewed current launcher/runtime, including repository-scoped
 comment collection, and its offline integration tests. Real deployment mappings,
 credentials, directories, state and operational records are kept separately.
