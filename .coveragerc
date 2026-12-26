@@ -1,0 +1,24 @@
+[run]
+branch = true
+parallel = true
+patch = subprocess
+source =
+    task/projects-change-bot
+    task-2/weekly_progress
+    runtime
+    deploy
+omit =
+    */test_*.py
+    */tests/*
+    */vendor/*
+
+[report]
+show_missing = true
+skip_empty = false
+precision = 2
+exclude_lines =
+
+[paths]
+source =
+    .
+    */projects-notifications

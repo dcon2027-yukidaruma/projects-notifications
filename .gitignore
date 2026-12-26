@@ -13,6 +13,7 @@ state/
 private/
 .private/
 *bindings*.json
+!runtime/bindings.schema.json
 *directory*.json
 !**/fixtures/mention_directory.json
 *preview*.json
@@ -20,3 +21,10 @@ private/
 *receipt*.json
 !runtime/vendor-receipt.json
 .venv/
+.coverage*
+!.coveragerc
+coverage-*.json
+coverage-*.xml
+htmlcov/
+dist/
+.ruff_cache/
