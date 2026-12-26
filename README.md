@@ -18,8 +18,8 @@ Python 3.11+:
 python -B run_tests.py
 ```
 
-This runs source, weekly and actual launcher/runtime regression suites, followed
-by an offline entrypoint check. It uses fake APIs and temporary state; it does not
+This runs source, weekly, actual launcher/runtime and fake deployment regression
+suites, followed by an offline entrypoint check. It uses fake APIs and temporary state; it does not
 post messages or require credentials. Platform-specific tests report skips.
 Manifests pin the exact imported source/runtime bytes; Git preserves those bytes.
 
@@ -48,3 +48,5 @@ Ordinary notifications retain their existing mention restrictions.
 Ambiguous sends remain unknown and are never blindly resent. Existing delivery
 receipts, directory exclusions, freshness guards, weekly boundaries and deadline
 state must be retained during deployment. See [deployment notes](deploy/README.md).
+The [root rollout tool](deploy/OPERATIONS.md) automates the disabled candidate's
+verification, service switch and rollback; it does not supply creation evidence.

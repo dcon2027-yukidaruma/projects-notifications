@@ -17,6 +17,7 @@ for name, cwd, args in [
         ('core', root / 'task/projects-change-bot', ['-m', 'unittest', 'discover', '-s', '.', '-q']),
         ('weekly', root / 'task-2', ['-m', 'unittest', 'discover', '-s', 'tests', '-q']),
         ('runtime', root / 'runtime', ['-m', 'unittest', 'discover', '-s', '.', '-q']),
+        ('deployment', root, ['-m', 'unittest', 'discover', '-s', 'deploy', '-p', 'test_urgent_deploy.py', '-q']),
         ('offline', root / 'runtime', ['entrypoint.py', '--config', 'config.example.json', '--source-root', str(root), '--check'])]:
     result = subprocess.run([sys.executable, '-B'] + args, cwd=cwd, env=env,
         capture_output=True, text=True, encoding='utf-8', errors='replace')
